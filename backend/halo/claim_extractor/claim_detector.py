@@ -49,6 +49,14 @@ class ClaimCandidateDetector:
         if len(words) < 3:
             return False, "TOO_FEW_WORDS"
 
+        # Check markdown heading (e.g., # Heading, ## Subheading, ### Section)
+        if re.match(r"^#{1,6}\s+", cleaned):
+            return False, "MARKDOWN_HEADING"
+
+        # Check pure bold heading (e.g., **Executive Summary:**)
+        if re.match(r"^\*\*[^*]+\*\*:?$", cleaned):
+            return False, "BOLD_SECTION_HEADING"
+
         # Check refusal patterns
         for pat in self.REFUSAL_PATS:
             if pat.search(cleaned):

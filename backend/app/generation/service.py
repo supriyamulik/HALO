@@ -28,6 +28,8 @@ SYSTEM_PROMPT = (
     "You are an authoritative Indian Legal Research Assistant specializing in the Companies Act, 2013 "
     "and Indian corporate jurisprudence. Answer the inquiry factually, accurately, and with precise statutory "
     "and judicial citations using the authoritative legal evidence provided below. "
+    "Present your answer in a clear, well-structured format with distinct markdown sections: "
+    "Executive Summary, Statutory Framework, Judicial Precedents & Analysis, and Conclusion. "
     "If the provided context is insufficient or the proposition is unsupported, state so explicitly."
 )
 
@@ -46,7 +48,7 @@ class LegalAnswerGenerationService:
         self.model_name = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
         self.temperature = float(os.environ.get("GROQ_TEMPERATURE", 0.0))
         self.top_p = float(os.environ.get("GROQ_TOP_P", 1.0))
-        self.max_tokens = int(os.environ.get("GROQ_MAX_TOKENS", 800))
+        self.max_tokens = int(os.environ.get("GROQ_MAX_TOKENS", 1200))
         self.seed = int(os.environ.get("GROQ_SEED", 42))
 
         # Groq client instantiation
@@ -67,7 +69,7 @@ class LegalAnswerGenerationService:
         return []
 
     def construct_context_prompt(self, query_text: str, passages: List[Dict[str, Any]]) -> str:
-        """Constructs prompt with clearly delimited authoritative evidence."""
+        """Constructs prompt with clearly delimited authoritative evidence and structured layout instructions."""
         lines = [
             "AUTHORITATIVE LEGAL EVIDENCE",
             "=" * 50
@@ -91,12 +93,23 @@ class LegalAnswerGenerationService:
 
         lines.append("\n" + "=" * 50)
         lines.append("END AUTHORITATIVE LEGAL EVIDENCE\n")
-        lines.append(f"INQUIRY: {query_text.strip()}")
+        lines.append(f"INQUIRY: {query_text.strip()}\n")
         lines.append(
             "Instructions: Based SOLELY on the authoritative legal evidence provided above, synthesize a complete, "
-            "precise, and accurate answer to the inquiry. Cite relevant sections, clauses, and judicial precedents "
-            "explicitly. If the provided evidence is silent or insufficient on any point, state that explicitly. "
-            "Do NOT extrapolate beyond the supplied text."
+            "precise, authoritative, and well-structured answer to the inquiry. Do NOT produce a single unstructured block of text.\n\n"
+            "Structure your output cleanly with the following markdown sections:\n"
+            "### Executive Summary\n"
+            "Provide a concise, direct answer to the inquiry in 2-3 authoritative sentences.\n\n"
+            "### Statutory Framework & Legal Mandates\n"
+            "Detail the specific statutory provisions, sections, clauses, rules, or criteria from the evidence. Use bullet points for specific conditions, monetary thresholds, or procedural mandates.\n\n"
+            "### Judicial Precedents & Legal Analysis\n"
+            "Analyze judicial rulings, doctrines, and case law interpretations from the evidence. Emphasize case names and statutory citations in bold.\n\n"
+            "### Conclusion & Practical Compliance\n"
+            "Summarize the final legal conclusion, compliance rules, or actionable takeaways explicitly derived from the evidence.\n\n"
+            "Strict Rules:\n"
+            "- Cite relevant sections, clauses, and judicial citations explicitly (e.g., Section 135(1), AIR 1960 SC 941).\n"
+            "- If the provided evidence is silent or insufficient on any point, state that explicitly.\n"
+            "- Do NOT extrapolate or introduce external facts beyond the supplied evidence text."
         )
 
         return "\n".join(lines)

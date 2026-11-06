@@ -18,14 +18,17 @@
 export const RESULT_CLEAN = {
   query_id: "q_001",
   answer_text:
+    "### Executive Summary\n\n" +
     "The principle of res judicata bars re-litigation of issues already decided by a competent court. " +
-    "In Satyadhyan Ghosal v. Deorajin Debi (1960), the Supreme Court held that this doctrine extends " +
-    "not only to the points upon which the court was actually required to adjudicate, but also to every " +
-    "point which properly belonged to the subject of litigation and which the parties, exercising " +
-    "reasonable diligence, might have brought forward at the time.\n\n" +
-    "This principle has been consistently upheld in subsequent judgments. The court in Workmen of " +
-    "Cochin Port Trust v. Board of Trustees (1978) further clarified that constructive res judicata " +
-    "equally applies to matters that could have been — but were not — raised in the earlier proceedings.",
+    "Under Indian civil jurisprudence, this preclusion extends to both matters directly adjudicated and those that ought to have been raised under constructive res judicata.\n\n" +
+    "### Statutory Framework & Legal Mandates\n\n" +
+    "- **Section 11, CPC 1908**: Prohibits courts from trying any suit or issue in which the matter directly and substantially in issue has been heard and finally decided.\n" +
+    "- **Explanation IV**: Deems any matter which might and ought to have been made ground of defence or attack in former proceedings to be directly and substantially in issue.\n\n" +
+    "### Judicial Precedents & Legal Analysis\n\n" +
+    "In **Satyadhyan Ghosal v. Deorajin Debi (1960)**, the Supreme Court held that this doctrine extends not only to the points upon which the court was actually required to adjudicate, but also to every point which properly belonged to the subject of litigation and which the parties, exercising reasonable diligence, might have brought forward at the time.\n\n" +
+    "This principle has been consistently upheld in subsequent judgments. The court in **Workmen of Cochin Port Trust v. Board of Trustees (1978)** further clarified that constructive res judicata equally applies to matters that could have been — but were not — raised in the earlier proceedings.\n\n" +
+    "### Conclusion & Practical Compliance\n\n" +
+    "Finality of judicial determination prevents endless re-litigation between the same parties over identical causes of action.",
   claims: [
     {
       claim_id: "c_001_1",
