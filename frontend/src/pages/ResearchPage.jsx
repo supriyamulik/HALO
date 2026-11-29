@@ -32,7 +32,7 @@ import { submitQuery, getResearchResult } from "../api/researchApi";
 import AppShell from "../components/AppShell";
 import PageHeader from "../components/PageHeader";
 import StatusBadge from "../components/StatusBadge";
-import ResearchChatbot from "../components/ResearchChatbot";
+import HaloRagWorkstation from "../halo_rag/components/layout/Layout";
 import "./ResearchPage.css";
 
 // ─── Constants & Pre-curated Scenarios ────────────────────────────────────────
@@ -356,42 +356,31 @@ export default function ResearchPage() {
     page * CARDS_PER_PAGE
   );
 
+  if (researchMode === "chatbot") {
+    return (
+      <HaloRagWorkstation onToggleClassicSearch={() => setResearchMode("classic")} />
+    );
+  }
+
   return (
     <AppShell user={null}>
       <div className="research-page">
-        {/* ── Page Header ── */}
-        <PageHeader title="Legal Research Workstation" />
-
-        {/* ── Research Workstation Mode Toggle ── */}
-        <div className="research-mode-tabs" role="tablist">
+        {/* ── Page Header & Workstation Switcher ── */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+          <PageHeader title="Legal Research Workstation" />
           <button
             type="button"
-            className={`research-mode-btn ${researchMode === "chatbot" ? "active" : ""}`}
+            className="btn btn-primary"
             onClick={() => setResearchMode("chatbot")}
-            role="tab"
-            aria-selected={researchMode === "chatbot"}
+            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', fontWeight: '600' }}
           >
             <Sparkles size={16} />
-            <span>HALO Research AI Chatbot (12,223 Passages + Gazette PDF)</span>
-          </button>
-          <button
-            type="button"
-            className={`research-mode-btn ${researchMode === "classic" ? "active" : ""}`}
-            onClick={() => setResearchMode("classic")}
-            role="tab"
-            aria-selected={researchMode === "classic"}
-          >
-            <Search size={16} />
-            <span>Classic Search & Filter View</span>
+            <span>Launch HALO AI Research Workstation</span>
           </button>
         </div>
 
-        {researchMode === "chatbot" ? (
-          <ResearchChatbot />
-        ) : (
-          <>
-            {/* ── Query Input Card ── */}
-            <section className="search-section" aria-label="Legal Inquiry Form">
+        {/* ── Query Input Card ── */}
+        <section className="search-section" aria-label="Legal Inquiry Form">
           <form className="search-form" onSubmit={handleSearch} id="research-search-form">
             <div className="textarea-wrapper">
               <label className="search-textarea-label" htmlFor="query-input">
@@ -783,8 +772,6 @@ export default function ResearchPage() {
               </div>
             </div>
           </section>
-        )}
-          </>
         )}
       </div>
     </AppShell>
