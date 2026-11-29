@@ -26,11 +26,13 @@ import {
   ArrowRight,
   ExternalLink,
   Bookmark,
+  Sparkles,
 } from "lucide-react";
 import { submitQuery, getResearchResult } from "../api/researchApi";
 import AppShell from "../components/AppShell";
 import PageHeader from "../components/PageHeader";
 import StatusBadge from "../components/StatusBadge";
+import ResearchChatbot from "../components/ResearchChatbot";
 import "./ResearchPage.css";
 
 // ─── Constants & Pre-curated Scenarios ────────────────────────────────────────
@@ -283,6 +285,7 @@ export default function ResearchPage() {
   const navigate = useNavigate();
 
   // Search state
+  const [researchMode, setResearchMode] = useState("chatbot"); // 'chatbot' | 'classic'
   const [queryText, setQueryText] = useState("");
   const [aiSynthesis, setAiSynthesis] = useState(true);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -359,8 +362,36 @@ export default function ResearchPage() {
         {/* ── Page Header ── */}
         <PageHeader title="Legal Research Workstation" />
 
-        {/* ── Query Input Card ── */}
-        <section className="search-section" aria-label="Legal Inquiry Form">
+        {/* ── Research Workstation Mode Toggle ── */}
+        <div className="research-mode-tabs" role="tablist">
+          <button
+            type="button"
+            className={`research-mode-btn ${researchMode === "chatbot" ? "active" : ""}`}
+            onClick={() => setResearchMode("chatbot")}
+            role="tab"
+            aria-selected={researchMode === "chatbot"}
+          >
+            <Sparkles size={16} />
+            <span>HALO Research AI Chatbot (12,223 Passages + Gazette PDF)</span>
+          </button>
+          <button
+            type="button"
+            className={`research-mode-btn ${researchMode === "classic" ? "active" : ""}`}
+            onClick={() => setResearchMode("classic")}
+            role="tab"
+            aria-selected={researchMode === "classic"}
+          >
+            <Search size={16} />
+            <span>Classic Search & Filter View</span>
+          </button>
+        </div>
+
+        {researchMode === "chatbot" ? (
+          <ResearchChatbot />
+        ) : (
+          <>
+            {/* ── Query Input Card ── */}
+            <section className="search-section" aria-label="Legal Inquiry Form">
           <form className="search-form" onSubmit={handleSearch} id="research-search-form">
             <div className="textarea-wrapper">
               <label className="search-textarea-label" htmlFor="query-input">
@@ -752,6 +783,8 @@ export default function ResearchPage() {
               </div>
             </div>
           </section>
+        )}
+          </>
         )}
       </div>
     </AppShell>

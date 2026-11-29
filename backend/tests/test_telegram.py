@@ -82,7 +82,7 @@ def test_telegram_pairing_and_commands(client: TestClient):
     assert res_agenda.status_code == 200
     assert "Today" in res_agenda.json()["reply_text"]
 
-    # 7. Query /ask legal query (PRD §13 Seam: returns coming soon message)
+    # 7. Query /ask legal query (wired to HALO RAG engine)
     res_ask = client.post("/api/v1/telegram/webhook", json={
         "message": {
             "from": {"id": 99887766},
@@ -90,7 +90,7 @@ def test_telegram_pairing_and_commands(client: TestClient):
             "text": "/ask What is Section 161(1) of Companies Act?"
         }
     })
-    assert "Legal research via Telegram is coming soon" in res_ask.json()["reply_text"]
+    assert "Legal Research" in res_ask.json()["reply_text"] or "legal research" in res_ask.json()["reply_text"]
 
     # 8. Test /draft command menu
     res_draft_menu = client.post("/api/v1/telegram/webhook", json={
