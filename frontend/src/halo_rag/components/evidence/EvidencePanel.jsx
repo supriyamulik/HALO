@@ -81,8 +81,8 @@ export default function EvidencePanel() {
                   textDecoration: 'none',
                   padding: '4px 8px',
                   borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'rgba(201, 168, 76, 0.1)',
-                  border: '1px solid rgba(201, 168, 76, 0.3)',
+                  backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                  border: '1px solid rgba(37, 99, 235, 0.25)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px'
@@ -187,7 +187,8 @@ export default function EvidencePanel() {
                     fontFamily: 'var(--font-mono)',
                     fontSize: 'var(--text-xs)',
                     color: 'var(--brand-accent)',
-                    backgroundColor: 'rgba(201, 168, 76, 0.1)',
+                    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                    border: '1px solid rgba(37, 99, 235, 0.25)',
                     padding: '2px 8px',
                     borderRadius: 'var(--radius-sm)'
                   }}
@@ -259,9 +260,9 @@ export default function EvidencePanel() {
                     marginTop: '4px',
                     padding: '7px 12px',
                     borderRadius: 'var(--radius-sm)',
-                    backgroundColor: 'rgba(201, 168, 76, 0.12)',
-                    border: '1px solid var(--brand-accent)',
-                    color: 'var(--text-gold)',
+                    backgroundColor: 'rgba(30, 58, 95, 0.06)',
+                    border: '1px solid var(--border-strong)',
+                    color: 'var(--brand-primary)',
                     fontSize: 'var(--text-xs)',
                     fontWeight: '600',
                     display: 'flex',
@@ -269,8 +270,8 @@ export default function EvidencePanel() {
                     justifyContent: 'center',
                     gap: '6px'
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(201, 168, 76, 0.22)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(201, 168, 76, 0.12)')}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(30, 58, 95, 0.12)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(30, 58, 95, 0.06)')}
                 >
                   <span>📑 Inspect Official Primary PDF Side-by-Side</span>
                 </button>
@@ -322,7 +323,7 @@ export default function EvidencePanel() {
             <div
               style={{
                 padding: '10px 12px',
-                backgroundColor: 'rgba(36, 52, 71, 0.4)',
+                backgroundColor: 'var(--surface-elevated)',
                 border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-sm)',
                 fontSize: '11px',
@@ -386,8 +387,8 @@ export default function EvidencePanel() {
                 border: '1px solid var(--border)',
                 borderRadius: 'var(--radius-md)',
                 overflow: 'hidden',
-                backgroundColor: '#1E293B',
-                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.3)'
+                backgroundColor: 'var(--surface-elevated)',
+                boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.06)'
               }}
             >
               <iframe

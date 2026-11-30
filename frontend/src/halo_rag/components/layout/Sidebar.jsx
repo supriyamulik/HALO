@@ -101,20 +101,20 @@ export default function Sidebar() {
             width: '100%',
             padding: '9px 12px',
             backgroundColor: 'transparent',
-            border: '1px solid var(--brand-accent)',
+            border: '1px solid var(--border-strong)',
             borderRadius: 'var(--radius-md)',
-            color: 'var(--text-gold)',
+            color: 'var(--brand-primary)',
             fontSize: 'var(--text-sm)',
-            fontWeight: '500',
+            fontWeight: '600',
             transition: 'all 0.2s ease'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'rgba(201, 168, 76, 0.12)';
-            e.currentTarget.style.boxShadow = 'var(--shadow-gold)';
+            e.currentTarget.style.backgroundColor = 'var(--surface-elevated)';
+            e.currentTarget.style.borderColor = 'var(--brand-primary)';
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.backgroundColor = 'transparent';
-            e.currentTarget.style.boxShadow = 'none';
+            e.currentTarget.style.borderColor = 'var(--border-strong)';
           }}
         >
           <span style={{ fontSize: '16px', lineHeight: 1 }}>+</span>
@@ -283,8 +283,8 @@ function HistoryItem({ session, isActive, onSelect, onDelete }) {
         width: '100%',
         padding: '8px 10px',
         borderRadius: 'var(--radius-sm)',
-        backgroundColor: isActive ? 'var(--surface-elevated)' : (hovered ? 'rgba(36, 52, 71, 0.4)' : 'transparent'),
-        borderLeft: isActive ? '3px solid var(--brand-accent)' : '3px solid transparent',
+        backgroundColor: isActive ? 'rgba(30, 58, 95, 0.08)' : (hovered ? 'var(--surface-elevated)' : 'transparent'),
+        borderLeft: isActive ? '3px solid var(--brand-primary)' : '3px solid transparent',
         color: isActive ? 'var(--text-primary)' : (hovered ? 'var(--text-primary)' : 'var(--text-secondary)'),
         fontSize: 'var(--text-xs)',
         textAlign: 'left',

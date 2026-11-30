@@ -19,9 +19,9 @@ export default function MessageBubble({ message }) {
             maxWidth: '640px',
             padding: '12px 18px',
             backgroundColor: 'var(--brand-primary)',
-            border: '1px solid var(--border-strong)',
+            border: '1px solid var(--brand-primary)',
             borderRadius: 'var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg)',
-            color: 'var(--text-primary)',
+            color: '#FFFFFF',
             fontSize: 'var(--text-base)',
             lineHeight: '1.5',
             boxShadow: 'var(--shadow-sm)'

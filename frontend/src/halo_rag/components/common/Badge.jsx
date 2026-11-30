@@ -36,9 +36,9 @@ export default function Badge({ variant = 'default', children, className = '', o
       border: '1px solid var(--rejected-border)'
     },
     gold: {
-      background: 'rgba(201, 168, 76, 0.12)',
-      color: 'var(--brand-accent)',
-      border: '1px solid rgba(201, 168, 76, 0.35)'
+      background: 'rgba(30, 58, 95, 0.08)',
+      color: 'var(--brand-primary)',
+      border: '1px solid rgba(30, 58, 95, 0.2)'
     }
   };
 

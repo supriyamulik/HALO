@@ -92,7 +92,7 @@ export default function QueryInput({ onSendMessage, disabled = false }) {
             height: '36px',
             borderRadius: 'var(--radius-md)',
             backgroundColor: query.trim() && !disabled ? 'var(--brand-accent)' : 'var(--surface-elevated)',
-            color: query.trim() && !disabled ? '#0D1117' : 'var(--text-muted)',
+            color: query.trim() && !disabled ? '#FFFFFF' : 'var(--text-muted)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

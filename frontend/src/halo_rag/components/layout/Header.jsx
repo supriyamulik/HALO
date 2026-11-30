@@ -26,12 +26,12 @@ export default function Header({ onToggleClassicSearch }) {
             width: '34px',
             height: '34px',
             borderRadius: 'var(--radius-md)',
-            backgroundColor: 'rgba(201, 168, 76, 0.12)',
+            backgroundColor: 'rgba(30, 58, 95, 0.08)',
             border: '1px solid var(--border-strong)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: 'var(--brand-accent)',
+            color: 'var(--brand-primary)',
             fontSize: '18px'
           }}
         >
@@ -44,8 +44,8 @@ export default function Header({ onToggleClassicSearch }) {
               style={{
                 fontFamily: 'var(--font-display)',
                 fontSize: 'var(--text-lg)',
-                color: 'var(--text-gold)',
-                fontWeight: '600',
+                color: 'var(--brand-primary)',
+                fontWeight: '700',
                 letterSpacing: '0.04em'
               }}
             >
@@ -107,7 +107,7 @@ export default function Header({ onToggleClassicSearch }) {
               alignItems: 'center',
               gap: '6px',
               padding: '6px 12px',
-              backgroundColor: 'rgba(255, 255, 255, 0.05)',
+              backgroundColor: 'var(--surface-card)',
               border: '1px solid var(--border)',
               borderRadius: 'var(--radius-sm)',
               color: 'var(--text-secondary)',
@@ -127,13 +127,14 @@ export default function Header({ onToggleClassicSearch }) {
             alignItems: 'center',
             gap: '6px',
             padding: '6px 14px',
-            backgroundColor: 'rgba(201, 168, 76, 0.12)',
-            border: '1px solid var(--brand-accent)',
+            backgroundColor: 'var(--brand-primary)',
+            border: '1px solid var(--brand-primary)',
             borderRadius: 'var(--radius-sm)',
-            color: 'var(--text-gold)',
+            color: '#FFFFFF',
             fontSize: 'var(--text-xs)',
             fontWeight: '600',
-            cursor: 'pointer'
+            cursor: 'pointer',
+            boxShadow: 'var(--shadow-sm)'
           }}
         >
           <span>← Back to Dashboard</span>

@@ -28,7 +28,7 @@ export default function EmptyState({ onSelectQuery }) {
           width: '64px',
           height: '64px',
           borderRadius: 'var(--radius-lg)',
-          backgroundColor: 'rgba(201, 168, 76, 0.1)',
+          backgroundColor: 'rgba(30, 58, 95, 0.08)',
           border: '1px solid var(--border-strong)',
           display: 'flex',
           alignItems: 'center',
@@ -36,15 +36,15 @@ export default function EmptyState({ onSelectQuery }) {
           marginBottom: 'var(--space-md)'
         }}
       >
-        <span style={{ fontSize: '32px', color: 'var(--brand-accent)' }}>⚖</span>
+        <span style={{ fontSize: '32px', color: 'var(--brand-primary)' }}>⚖</span>
       </div>
 
       <h1
         style={{
           fontFamily: 'var(--font-display)',
           fontSize: 'var(--text-2xl)',
-          color: 'var(--text-gold)',
-          fontWeight: '600',
+          color: 'var(--brand-primary)',
+          fontWeight: '700',
           letterSpacing: '0.02em',
           marginBottom: '4px'
         }}

@@ -40,7 +40,8 @@ export default function PassageCard({ passage, onSelect, isActive = false }) {
             fontFamily: 'var(--font-mono)',
             fontSize: '11px',
             color: 'var(--brand-accent)',
-            backgroundColor: 'rgba(201, 168, 76, 0.1)',
+            backgroundColor: 'rgba(37, 99, 235, 0.08)',
+            border: '1px solid rgba(37, 99, 235, 0.25)',
             padding: '2px 6px',
             borderRadius: 'var(--radius-sm)'
           }}

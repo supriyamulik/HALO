@@ -1,40 +1,42 @@
 :root {
-  /* Base surfaces — dark navy theme */
-  --surface-bg:        #0D1117;   /* Page background — near black with blue undertone */
-  --surface-sidebar:   #111827;   /* Sidebar — slightly lighter */
-  --surface-card:      #1A2332;   /* Cards, message bubbles — visible against bg */
-  --surface-input:     #1F2D3D;   /* Input field background */
-  --surface-elevated:  #243447;   /* Hover states, elevated cards */
+  /* Base surfaces — HALO Executive Dashboard Light Slate Theme */
+  --surface-bg:        #F8F9FA;   /* Dashboard background canvas */
+  --surface-sidebar:   #FFFFFF;   /* Dashboard sidebar pure white */
+  --surface-card:      #FFFFFF;   /* Clean white cards */
+  --surface-input:     #FFFFFF;   /* Clean white input fields */
+  --surface-elevated:  #F1F5F9;   /* Subtle elevated / hover states */
 
-  /* Brand — Deep legal navy + gold accent */
-  --brand-primary:     #1E3A5F;   /* Deep navy — primary brand */
-  --brand-accent:      #C9A84C;   /* Legal gold — for headings, highlights, logo */
-  --brand-accent-dim:  #A08030;   /* Dimmer gold for secondary uses */
-  --brand-accent-glow: rgba(201, 168, 76, 0.15);
+  /* Brand — Executive Judicial Navy + Gold Accents */
+  --brand-primary:     #1E3A5F;   /* Deep judicial navy */
+  --brand-accent:      #1E3A5F;   /* Primary judicial brand accent */
+  --brand-gold:        #C9A84C;   /* Legal gold for emblems and special highlights */
+  --brand-accent-dim:  #334155;   /* Secondary slate */
+  --brand-accent-glow: rgba(30, 58, 95, 0.08);
 
-  /* Semantic — Verification states */
-  --verified-bg:       #0F2A1A;   /* Dark green surface for verified claims */
-  --verified-text:     #4ADE80;   /* Bright green text */
-  --verified-border:   #166534;   /* Green border */
+  /* Semantic — Verification states matching Dashboard StatusBadge */
+  --verified-bg:       #ECFDF5;   /* Light emerald surface */
+  --verified-text:     #065F46;   /* Dark emerald text */
+  --verified-border:   #A7F3D0;   /* Light emerald border */
 
-  --flagged-bg:        #2A1F0F;   /* Dark amber surface for flagged claims */
-  --flagged-text:      #FCD34D;   /* Amber text */
-  --flagged-border:    #92400E;   /* Amber border */
+  --flagged-bg:        #FFFBEB;   /* Warm amber surface */
+  --flagged-text:      #92400E;   /* Dark amber text */
+  --flagged-border:    #FDE68A;   /* Amber border */
 
-  --rejected-bg:       #2A0F0F;   /* Dark red for rejected/fail-closed */
-  --rejected-text:     #F87171;   /* Red text */
-  --rejected-border:   #991B1B;   /* Red border */
+  --rejected-bg:       #FEF2F2;   /* Soft rose surface */
+  --rejected-text:     #991B1B;   /* Dark red text */
+  --rejected-border:   #FECACA;   /* Soft red border */
 
-  /* Typography */
-  --text-primary:      #E8EAF0;   /* Main text — slightly cool white */
-  --text-secondary:    #94A3B8;   /* Secondary text — muted blue-gray */
-  --text-muted:        #4B5563;   /* Disabled, placeholder */
-  --text-gold:         #C9A84C;   /* Gold accents */
+  /* Typography & Ink matching Dashboard */
+  --text-primary:      #0F172A;   /* Primary slate ink */
+  --text-secondary:    #334155;   /* Secondary slate */
+  --text-muted:        #64748B;   /* Muted gray */
+  --text-gold:         #1E3A5F;   /* Judicial Navy for primary headings */
+  --text-gold-accent:  #B45309;   /* Warm amber gold for secondary highlights */
 
-  /* Borders */
-  --border:            #1E3A5F;   /* Default border — navy */
-  --border-subtle:     #243447;   /* Very subtle separator */
-  --border-strong:     #2D4A6B;   /* Visible border */
+  /* Borders & Dividers */
+  --border:            #E2E5E9;   /* Standard dashboard border */
+  --border-subtle:     #EEF0F2;   /* Subtle divider */
+  --border-strong:     #CBD5E1;   /* Active border */
 
   /* Spacing scale */
   --space-xs:   4px;
@@ -50,21 +52,21 @@
   --radius-pill: 999px;
 
   /* Typography scale */
-  --font-display: 'Playfair Display', Georgia, serif;
-  --font-body:    'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono:    'JetBrains Mono', 'Fira Code', monospace;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-body:    "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono:    "JetBrains Mono", monospace;
 
   --text-xs:    11px;
   --text-sm:    13px;
-  --text-base:  15px;
-  --text-md:    17px;
-  --text-lg:    20px;
-  --text-xl:    26px;
-  --text-2xl:   34px;
+  --text-base:  14px;
+  --text-md:    16px;
+  --text-lg:    18px;
+  --text-xl:    24px;
+  --text-2xl:   30px;
 
-  /* Shadows */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
-  --shadow-gold: 0 0 15px rgba(201, 168, 76, 0.2);
+  /* Shadows matching Dashboard */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --shadow-gold: 0 0 12px rgba(30, 58, 95, 0.12);
 }

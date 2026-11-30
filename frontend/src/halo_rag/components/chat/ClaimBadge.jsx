@@ -86,7 +86,8 @@ export default function ClaimBadge({ claim, passages = [] }) {
               fontFamily: 'var(--font-mono)',
               fontSize: '10px',
               color: badgeTheme.text,
-              backgroundColor: 'rgba(0,0,0,0.3)',
+              backgroundColor: 'rgba(255, 255, 255, 0.65)',
+              border: `1px solid ${badgeTheme.border}`,
               padding: '2px 6px',
               borderRadius: 'var(--radius-sm)'
             }}

@@ -62,7 +62,8 @@ export default function AnswerBlock({ response }) {
         <div
           style={{
             padding: '10px 14px',
-            backgroundColor: 'rgba(0, 0, 0, 0.3)',
+            backgroundColor: 'var(--surface-elevated)',
+            border: '1px solid var(--border)',
             borderRadius: 'var(--radius-sm)',
             fontSize: 'var(--text-xs)',
             color: 'var(--text-secondary)'
@@ -129,13 +130,13 @@ export default function AnswerBlock({ response }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {response.source_type === 'GOOGLE_SEARCH' || response.is_google_source ? (
             <>
-              <span style={{ color: '#60a5fa', fontSize: '16px' }}>🌐</span>
+              <span style={{ color: '#2563EB', fontSize: '16px' }}>🌐</span>
               <span
                 style={{
                   fontFamily: 'var(--font-display)',
                   fontSize: 'var(--text-sm)',
                   fontWeight: '600',
-                  color: '#93c5fd',
+                  color: '#1E3A5F',
                   letterSpacing: '0.04em'
                 }}
               >
@@ -144,9 +145,9 @@ export default function AnswerBlock({ response }) {
               <span
                 style={{
                   fontSize: '11px',
-                  backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                  color: '#60a5fa',
-                  border: '1px solid rgba(59, 130, 246, 0.35)',
+                  backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                  color: '#1D4ED8',
+                  border: '1px solid rgba(37, 99, 235, 0.3)',
                   padding: '1px 8px',
                   borderRadius: 'var(--radius-pill)',
                   fontWeight: '600'
@@ -212,8 +213,8 @@ export default function AnswerBlock({ response }) {
                   fontFamily: 'var(--font-mono)',
                   fontSize: '12px',
                   color: 'var(--brand-accent)',
-                  backgroundColor: 'rgba(201, 168, 76, 0.1)',
-                  border: '1px solid rgba(201, 168, 76, 0.3)',
+                  backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                  border: '1px solid rgba(37, 99, 235, 0.25)',
                   padding: '1px 5px',
                   borderRadius: 'var(--radius-sm)',
                   margin: '0 3px',
@@ -225,10 +226,10 @@ export default function AnswerBlock({ response }) {
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.backgroundColor = 'var(--brand-accent)';
-                  e.currentTarget.style.color = '#000';
+                  e.currentTarget.style.color = '#FFFFFF';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = 'rgba(201, 168, 76, 0.1)';
+                  e.currentTarget.style.backgroundColor = 'rgba(37, 99, 235, 0.08)';
                   e.currentTarget.style.color = 'var(--brand-accent)';
                 }}
               >
@@ -245,7 +246,7 @@ export default function AnswerBlock({ response }) {
           style={{
             padding: '16px 20px',
             borderTop: '1px solid var(--border-subtle)',
-            backgroundColor: 'rgba(17, 24, 39, 0.4)'
+            backgroundColor: 'var(--surface-elevated)'
           }}
         >
           <div
@@ -349,7 +350,7 @@ export default function AnswerBlock({ response }) {
                   style={{
                     fontSize: '10px',
                     color: 'var(--brand-accent)',
-                    backgroundColor: 'rgba(201, 168, 76, 0.1)',
+                    backgroundColor: 'rgba(37, 99, 235, 0.1)',
                     padding: '1px 4px',
                     borderRadius: '2px'
                   }}

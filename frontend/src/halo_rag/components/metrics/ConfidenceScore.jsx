@@ -12,7 +12,7 @@ export default function ConfidenceScore({ score = 0.91, isAuthoritative = true }
         alignItems: 'center',
         gap: '8px',
         padding: '4px 10px',
-        backgroundColor: isAuthoritative ? 'rgba(74, 222, 128, 0.08)' : 'rgba(248, 113, 113, 0.1)',
+        backgroundColor: isAuthoritative ? 'var(--verified-bg)' : 'var(--rejected-bg)',
         border: `1px solid ${isAuthoritative ? 'var(--verified-border)' : 'var(--rejected-border)'}`,
         borderRadius: 'var(--radius-pill)',
         fontSize: 'var(--text-xs)',
