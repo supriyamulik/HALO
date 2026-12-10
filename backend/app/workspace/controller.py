@@ -27,6 +27,13 @@ from app.calendar.deadline_engine import (
     list_deadline_rules,
     ProposedDeadline,
 )
+from app.calendar.scheduler import (
+    ScheduleRequest,
+    ParsedEventDetails,
+    ScheduleConfirmation,
+    parse_schedule_request,
+    create_confirmation_response,
+)
 
 router = APIRouter(tags=["workspace"])
 
@@ -389,6 +396,121 @@ def api_dashboard_summary(
         "drafts_in_progress": drafts_in_progress[:5],
         "server_time_utc": now.isoformat(),
     }
+
+
+# ─── Phase 5: Smart Calendar Scheduling ──────────────────────────────────────
+
+@router.post("/matters/{matter_id}/calendar/schedule", response_model=ScheduleConfirmation)
+def api_parse_schedule_request(
+    matter_id: str,
+    req: ScheduleRequest,
+    firm_id: str = "firm_default",
+    session: Session = Depends(get_session)
+):
+    """
+    Phase 5: Parse natural language scheduling request and return confirmation.
+    Does NOT create the event - requires explicit confirmation via /calendar/confirm-schedule.
+    """
+    repo = TenantRepository(session, firm_id=firm_id)
+    
+    # Verify matter exists and belongs to firm
+    matter = repo.get_matter(matter_id)
+    if not matter:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found.")
+    
+    # Set matter_id in request
+    req.matter_id = matter_id
+    
+    # Parse the natural language request
+    parsed = parse_schedule_request(req, firm_id=firm_id)
+    
+    # Generate confirmation response
+    confirmation = create_confirmation_response(parsed)
+    
+    return confirmation
+
+
+class ConfirmScheduleRequest(BaseModel):
+    """Confirmation to create a calendar event from parsed details"""
+    parsed_details: ParsedEventDetails
+    matter_id: Optional[str] = None
+
+
+@router.post("/calendar/confirm-schedule", response_model=CalendarEvent)
+def api_confirm_schedule(
+    req: ConfirmScheduleRequest,
+    firm_id: str = "firm_default",
+    session: Session = Depends(get_session)
+):
+    """
+    Phase 5: Create calendar event from confirmed parsed details.
+    This endpoint should ONLY be called after user explicitly confirms.
+    Prevents duplicate creation by using idempotency checks.
+    """
+    repo = TenantRepository(session, firm_id=firm_id)
+    parsed = req.parsed_details
+    
+    # Verify matter exists if provided
+    if req.matter_id:
+        matter = repo.get_matter(req.matter_id)
+        if not matter:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found.")
+    
+    # Validate required fields
+    if not parsed.starts_at:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="starts_at is required to create event"
+        )
+    
+    if not parsed.event_title or len(parsed.event_title.strip()) < 3:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="event_title must be at least 3 characters"
+        )
+    
+    # Parse datetime
+    try:
+        starts_dt = datetime.fromisoformat(parsed.starts_at.replace('Z', '+00:00'))
+        ends_dt = None
+        if parsed.ends_at:
+            ends_dt = datetime.fromisoformat(parsed.ends_at.replace('Z', '+00:00'))
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid datetime format: {str(e)}"
+        )
+    
+    # Check for duplicate events (same title, same start time, same matter, within last minute)
+    # This prevents accidental duplicate creation from repeated confirmation clicks
+    recent_events = repo.list_events(
+        matter_id=req.matter_id,
+        from_date=starts_dt - timedelta(minutes=1),
+        to_date=starts_dt + timedelta(minutes=1)
+    )
+    
+    for existing in recent_events:
+        if (existing.event_title == parsed.event_title and 
+            abs((existing.starts_at - starts_dt).total_seconds()) < 60):
+            # Return existing event instead of creating duplicate
+            return existing
+    
+    # Create the calendar event
+    event = CalendarEvent(
+        firm_id=firm_id,
+        matter_id=req.matter_id,
+        event_title=parsed.event_title,
+        event_type=parsed.event_type,
+        starts_at=starts_dt,
+        ends_at=ends_dt,
+        all_day=parsed.all_day,
+        status="CONFIRMED",
+        priority=parsed.priority,
+        notes=parsed.notes,
+    )
+    
+    created_event = repo.create_event(event)
+    return created_event
 
 
 # ─── iCal Subscription Feed (PRD §7.2 & §11.2) ───────────────────────────────

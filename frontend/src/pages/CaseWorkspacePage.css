@@ -957,11 +957,187 @@
 
 .no-doc-selected {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 100%;
   color: #64748b;
   font-size: 0.875rem;
+  gap: 0.75rem;
+}
+
+/* ── Document Upload UI ── */
+.doc-upload-section {
+  padding: 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.doc-upload-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 1rem;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.doc-upload-label:hover {
+  background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+}
+
+.doc-upload-hint {
+  font-size: 0.75rem;
+  color: #64748b;
+  text-align: center;
+  margin: 0;
+}
+
+.upload-progress-bar {
+  position: relative;
+  height: 24px;
+  background: #f1f5f9;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.upload-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7 0%, #06b6d4 100%);
+  transition: width 0.3s ease;
+}
+
+.upload-progress-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.upload-error-box {
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  color: #dc2626;
+  font-size: 0.8125rem;
+}
+
+.doc-list-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+  gap: 0.5rem;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.doc-list-empty p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.doc-empty-hint {
+  font-size: 0.75rem !important;
+  color: #cbd5e1;
+}
+
+.doc-status-pill {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.doc-status-pill.status-ready {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.doc-status-pill.status-failed {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.doc-status-pill.status-processing,
+.doc-status-pill.status-pending {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.doc-size-text {
+  font-size: 0.6875rem;
+  color: #94a3b8;
+}
+
+.reader-ocr-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  background: #fef3c7;
+  color: #d97706;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-left: 0.5rem;
+}
+
+.doc-loading-state,
+.doc-error-state,
+.doc-no-text-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 0.75rem;
+  color: #64748b;
+  padding: 2rem;
+  text-align: center;
+}
+
+.doc-error-note {
+  font-size: 0.8125rem;
+  color: #94a3b8;
+  max-width: 500px;
+  line-height: 1.5;
+}
+
+.doc-summary-box {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.doc-summary-box h4 {
+  margin: 0 0 0.5rem 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #0369a1;
+}
+
+.doc-summary-box p {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: #0f172a;
 }
 
 /* ── TAB 4: CHAMBER NOTES & ORAL ORDERS ── */

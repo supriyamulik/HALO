@@ -11,6 +11,7 @@ from app.workspace.controller import router as workspace_router
 from app.telegram.controller import router as telegram_router
 from app.news.controller import router as news_router
 from app.generation.controller import router as legacy_drafts_router
+from app.documents.controller import router as documents_router
 from app.auth.repository import init_db, engine
 from app.workspace.seed import seed_workspace_data
 
@@ -60,6 +61,8 @@ app.include_router(telegram_router)
 app.include_router(news_router, prefix="/api/v1")
 app.include_router(news_router)
 app.include_router(legacy_drafts_router, prefix="/api/v1/legacy")
+app.include_router(documents_router, prefix="/api/v1")
+app.include_router(documents_router)
 
 
 @app.post("/api/query", tags=["research"])

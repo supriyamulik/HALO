@@ -52,6 +52,9 @@ import {
   computeDeadline,
 } from "../api/workspaceApi";
 import { submitQuery } from "../api/researchApi";
+import { uploadDocument, listDocuments, getDocumentText } from "../api/documentApi";
+import { askDocumentQuestion, summarizeDocument, extractLegalInfo, identifyDeadlines } from "../api/documentAnalysisApi";
+import { parseScheduleRequest, confirmSchedule } from "../api/schedulingApi";
 import "./CaseWorkspacePage.css";
 
 // ── Default Litigation Stages for Indian Courts ──────────────────────────────
@@ -218,6 +221,12 @@ export default function CaseWorkspacePage() {
   const [selectedDoc, setSelectedDoc] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Document upload state
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState(null);
+  const [loadingDocText, setLoadingDocText] = useState(false);
+
   // Tabs: 'copilot' | 'docket' | 'documents' | 'notes'
   const [activeTab, setActiveTab] = useState("copilot");
 
@@ -230,6 +239,7 @@ export default function CaseWorkspacePage() {
   const [messages, setMessages] = useState({});
   const [inputPrompt, setInputPrompt] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
+  const [pendingSchedule, setPendingSchedule] = useState(null); // Holds parsed event awaiting confirmation
   const chatBottomRef = useRef(null);
 
   // New Note State
@@ -350,10 +360,22 @@ export default function CaseWorkspacePage() {
           setNotes(matterNotes);
         }
 
-        // Documents
-        const docs = SAMPLE_CASE_DOCUMENTS[found.id] || SAMPLE_CASE_DOCUMENTS.default;
-        setDocuments(docs);
-        if (docs.length > 0) setSelectedDoc(docs[0]);
+        // Documents — fetch from backend API
+        try {
+          const liveDocuments = await listDocuments(found.id);
+          if (liveDocuments && liveDocuments.length > 0) {
+            setDocuments(liveDocuments);
+            setSelectedDoc(liveDocuments[0]);
+          } else {
+            // No documents yet — start with empty state
+            setDocuments([]);
+            setSelectedDoc(null);
+          }
+        } catch (docErr) {
+          console.warn("Could not fetch documents, starting with empty list:", docErr);
+          setDocuments([]);
+          setSelectedDoc(null);
+        }
 
         // Initialize Chat History for default session
         const isNIAct = (found.statutory_act || "").includes("138") || (found.statutory_act || "").includes("Negotiable");
@@ -446,6 +468,135 @@ export default function CaseWorkspacePage() {
           [currSession]: [...(prev[currSession] || []), reply],
         }));
       }
+      // ── ROUTE 1b: SCHEDULE INTENT (Phase 5: Smart Calendar Scheduling) ──────
+      else if (
+        lower.includes("schedule") || lower.includes("add event") || lower.includes("add hearing") ||
+        lower.includes("create event") || lower.includes("calendar") ||
+        lower.includes("meeting on") || lower.includes("hearing on") ||
+        (lower.includes("add") && (lower.includes(" on ") || lower.includes(" at "))) ||
+        (pendingSchedule && (lower === "confirm" || lower === "yes" || lower === "create it"))
+      ) {
+        // Check if this is a confirmation response
+        if (pendingSchedule && (lower === "confirm" || lower === "yes" || lower === "create it")) {
+          try {
+            const createdEvent = await confirmSchedule(
+              pendingSchedule.parsed_details,
+              matter?.id,
+              matter?.firm_id || "firm_default"
+            );
+            
+            setPendingSchedule(null); // Clear pending state
+            
+            // Refresh events list
+            if (matter?.id) {
+              const updatedEvents = await listEvents({ matter_id: matter.id, firm_id: matter.firm_id || "firm_default" });
+              setEvents(updatedEvents);
+            }
+            
+            const reply = {
+              id: `a_${Date.now()}`,
+              role: "assistant",
+              content: `✅ **Calendar Event Created Successfully!**\n\n📅 ${createdEvent.event_title}\n🕐 ${new Date(createdEvent.starts_at).toLocaleString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}\n\nYou can view this event in the Case Docket tab or your calendar.`,
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              badge: "Event Created",
+            };
+            
+            setMessages((prev) => ({
+              ...prev,
+              [currSession]: [...(prev[currSession] || []), reply],
+            }));
+          } catch (err) {
+            const reply = {
+              id: `a_${Date.now()}`,
+              role: "assistant",
+              content: `⚠️ **Error creating event:** ${err.message || "Unknown error"}`,
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              badge: "Error",
+            };
+            
+            setMessages((prev) => ({
+              ...prev,
+              [currSession]: [...(prev[currSession] || []), reply],
+            }));
+            
+            setPendingSchedule(null);
+          }
+        }
+        // Check if this is a cancellation
+        else if (pendingSchedule && (lower === "cancel" || lower === "no" || lower === "nevermind")) {
+          setPendingSchedule(null);
+          
+          const reply = {
+            id: `a_${Date.now()}`,
+            role: "assistant",
+            content: `❌ **Event creation cancelled.** Let me know if you'd like to schedule something else.`,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            badge: "Cancelled",
+          };
+          
+          setMessages((prev) => ({
+            ...prev,
+            [currSession]: [...(prev[currSession] || []), reply],
+          }));
+        }
+        // New scheduling request
+        else {
+          try {
+            if (!matter?.id) throw new Error("No matter selected. Please select a case first.");
+            
+            const confirmation = await parseScheduleRequest(
+              matter.id,
+              prompt,
+              matter.firm_id || "firm_default"
+            );
+            
+            if (confirmation.success && confirmation.parsed_details) {
+              // Store for confirmation
+              setPendingSchedule(confirmation);
+              
+              const reply = {
+                id: `a_${Date.now()}`,
+                role: "assistant",
+                content: confirmation.confirmation_message,
+                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                badge: "Schedule Confirmation",
+              };
+              
+              setMessages((prev) => ({
+                ...prev,
+                [currSession]: [...(prev[currSession] || []), reply],
+              }));
+            } else {
+              // Need more information
+              const reply = {
+                id: `a_${Date.now()}`,
+                role: "assistant",
+                content: confirmation.confirmation_message,
+                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                badge: "Need More Info",
+              };
+              
+              setMessages((prev) => ({
+                ...prev,
+                [currSession]: [...(prev[currSession] || []), reply],
+              }));
+            }
+          } catch (err) {
+            const reply = {
+              id: `a_${Date.now()}`,
+              role: "assistant",
+              content: `⚠️ **Error parsing schedule request:** ${err.message || "Unknown error"}`,
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              badge: "Error",
+            };
+            
+            setMessages((prev) => ({
+              ...prev,
+              [currSession]: [...(prev[currSession] || []), reply],
+            }));
+          }
+        }
+      }
       else if (lower.includes("deadline") || lower.includes("limitation") || lower.includes("due date")) {
         // Run statutory deadline computation
         const isNI = (matter?.statutory_act || "").includes("138") || (matter?.statutory_act || "").includes("Negotiable");
@@ -483,10 +634,155 @@ export default function CaseWorkspacePage() {
       }
       // ── ROUTE 2: STATUTORY RESEARCH / LEGAL INTERPRETATION (HALO RAG) ───────
       else {
-        // Query HALO Statutory Retrieval API
+        // ── ROUTE 2a: DOCUMENT SUMMARIZATION ─────────────────────────────────
+        const isSummariseIntent =
+          lower.includes("summarize") || lower.includes("summarise") ||
+          lower.includes("summary of") || lower.includes("give me a summary") ||
+          lower.startsWith("/summarize") || lower.startsWith("/summarise");
+
+        // ── ROUTE 2b: LEGAL EXTRACTION ────────────────────────────────────────
+        const isExtractIntent =
+          lower.includes("extract") || lower.includes("parties involved") ||
+          lower.includes("payment terms") || lower.includes("key clauses") ||
+          lower.includes("obligations") || lower.startsWith("/extract");
+
+        // ── ROUTE 2c: DOCUMENT DEADLINES ──────────────────────────────────────
+        const isDeadlineDocIntent =
+          (lower.includes("deadline") || lower.includes("obligation")) &&
+          (lower.includes("document") || lower.includes("contract") ||
+           lower.includes("agreement") || lower.includes("uploaded"));
+
+        // ── ROUTE 2d: DOCUMENT Q&A ────────────────────────────────────────────
+        // Any question that references "document", "contract", "agreement",
+        // "uploaded", or the selected document title is routed here first.
+        const hasDocContext =
+          lower.includes("document") || lower.includes("contract") ||
+          lower.includes("agreement") || lower.includes("uploaded") ||
+          lower.includes("clause") || lower.includes("provision") ||
+          (selectedDoc && lower.includes(selectedDoc.title?.toLowerCase?.()));
+
+        if (isSummariseIntent) {
+          let summaryResult = null;
+          try {
+            if (!selectedDoc?.id) throw new Error("No document selected. Open a document from the Documents tab first.");
+            summaryResult = await summarizeDocument(selectedDoc.id, matter?.firm_id || "firm_default");
+          } catch (e) {
+            summaryResult = { error: e.message };
+          }
+          const reply = {
+            id: `a_${Date.now()}`,
+            role: "assistant",
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            badge: "Document Summary",
+          };
+          if (summaryResult?.error) {
+            reply.content = `⚠️ **Summary Error:** ${summaryResult.error}`;
+          } else {
+            reply.content =
+              `📄 **Summary — ${summaryResult.title}**\n\n${summaryResult.summary}` +
+              (summaryResult.generated ? "" : "\n\n*Cached summary retrieved.*");
+          }
+          setMessages((prev) => ({ ...prev, [currSession]: [...(prev[currSession] || []), reply] }));
+
+        } else if (isExtractIntent) {
+          let extractResult = null;
+          try {
+            extractResult = await extractLegalInfo(matterId, matter?.firm_id || "firm_default", selectedDoc?.id || null);
+          } catch (e) {
+            extractResult = { data: { error: e.message } };
+          }
+          const d = extractResult?.data || {};
+          let content = "⚠️ Extraction failed or no document chunks found.";
+          if (!d.error && !d.parse_error) {
+            const lines = ["📋 **Extracted Legal Information**\n"];
+            if (d.parties?.length)             lines.push(`**Parties:** ${d.parties.join(", ")}`);
+            if (d.effective_date)              lines.push(`**Effective Date:** ${d.effective_date}`);
+            if (d.expiry_date)                 lines.push(`**Expiry Date:** ${d.expiry_date}`);
+            if (d.contract_duration)           lines.push(`**Duration:** ${d.contract_duration}`);
+            if (d.governing_law)               lines.push(`**Governing Law:** ${d.governing_law}`);
+            if (d.payment_terms)               lines.push(`**Payment Terms:** ${d.payment_terms}`);
+            if (d.termination_conditions?.length) lines.push(`**Termination:** ${d.termination_conditions.join("; ")}`);
+            if (d.important_clauses?.length)   lines.push(`**Key Clauses:** ${d.important_clauses.join("; ")}`);
+            if (d.key_obligations) {
+              for (const [party, obs] of Object.entries(d.key_obligations))
+                lines.push(`**${party} obligations:** ${obs.join("; ")}`);
+            }
+            content = lines.join("\n");
+          } else {
+            content = `⚠️ **Extraction Error:** ${d.error || "Could not parse structured output."}`;
+          }
+          const reply = {
+            id: `a_${Date.now()}`, role: "assistant", content,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            badge: "Legal Extraction",
+          };
+          setMessages((prev) => ({ ...prev, [currSession]: [...(prev[currSession] || []), reply] }));
+
+        } else if (isDeadlineDocIntent) {
+          let dlResult = null;
+          try {
+            dlResult = await identifyDeadlines(matterId, matter?.firm_id || "firm_default");
+          } catch (e) {
+            dlResult = { deadlines: [], obligations: [], source_passages: 0, error: e.message };
+          }
+          let content;
+          if (dlResult.message || dlResult.error) {
+            content = `ℹ️ ${dlResult.message || dlResult.error}`;
+          } else {
+            const lines = ["📅 **Deadlines & Obligations from Documents**\n"];
+            if (dlResult.deadlines?.length) {
+              lines.push("**Deadlines:**");
+              dlResult.deadlines.forEach(d =>
+                lines.push(`• ${d.description}${d.date ? ` — **${d.date}**` : ""} *(${d.type})*`)
+              );
+            }
+            if (dlResult.obligations?.length) {
+              lines.push("\n**Obligations:**");
+              dlResult.obligations.forEach(o =>
+                lines.push(`• **${o.party}:** ${o.obligation}${o.deadline ? ` (by ${o.deadline})` : ""}`)
+              );
+            }
+            if (!dlResult.deadlines?.length && !dlResult.obligations?.length)
+              lines.push("No explicit deadlines or obligations found in document chunks.");
+            content = lines.join("\n");
+          }
+          const reply = {
+            id: `a_${Date.now()}`, role: "assistant", content,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            badge: "Document Deadlines",
+          };
+          setMessages((prev) => ({ ...prev, [currSession]: [...(prev[currSession] || []), reply] }));
+
+        } else if (hasDocContext && matterId) {
+          // Document Q&A via hybrid RAG
+          let qaResult = null;
+          try {
+            qaResult = await askDocumentQuestion(matterId, prompt, matter?.firm_id || "firm_default");
+          } catch (e) {
+            qaResult = { answer: `⚠️ ${e.message}`, citations: [], evidence_count: 0, insufficient: true };
+          }
+          const docCitations = qaResult.citations?.filter(c => c.source).map(c =>
+            c.chunk_index != null ? `${c.source} (§${c.chunk_index + 1})` : c.source
+          ) || [];
+          const reply = {
+            id: `a_${Date.now()}`,
+            role: "assistant",
+            content: qaResult.answer,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            badge: qaResult.insufficient ? "Document Q&A — Insufficient Evidence" : "Document Q&A",
+            citations: docCitations.length ? docCitations : undefined,
+          };
+          setMessages((prev) => ({ ...prev, [currSession]: [...(prev[currSession] || []), reply] }));
+
+        } else {
+        // ── Statutory RAG (original ROUTE 2) ─────────────────────────────────
         let ragResponse = null;
         try {
-          ragResponse = await submitQuery(prompt, { jurisdiction: matter?.forum_type });
+          ragResponse = await submitQuery(prompt, { 
+            jurisdiction: matter?.forum_type,
+            matter_id: matterId,
+            firm_id: matter?.firm_id || "firm_default"
+          });
         } catch {
           ragResponse = null;
         }
@@ -515,6 +811,7 @@ export default function CaseWorkspacePage() {
           ...prev,
           [currSession]: [...(prev[currSession] || []), reply],
         }));
+        } // end statutory RAG else
       }
     } catch (err) {
       const errorMsg = {
@@ -553,37 +850,77 @@ export default function CaseWorkspacePage() {
     setActiveSessionId(newId);
   }
 
-  // ─── Add Event Handler ─────────────────────────────────────────────────────
-  async function handleCreateEvent(e) {
-    e.preventDefault();
-    if (!eventForm.title || !eventForm.date) return;
+  // ─── Document Upload Handler ───────────────────────────────────────────────
+  async function handleDocumentUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file || !matter?.id) return;
 
-    const startsAt = new Date(`${eventForm.date}T${eventForm.time || "10:00"}:00`).toISOString();
-    const newEv = {
-      id: `ev_${Date.now()}`,
-      matter_id: matter?.id,
-      event_title: eventForm.title,
-      event_type: eventForm.event_type,
-      starts_at: startsAt,
-      priority: Number(eventForm.priority),
-      notes: eventForm.notes,
-    };
+    setIsUploading(true);
+    setUploadError(null);
+    setUploadProgress(0);
 
-    setEvents((prev) => [newEv, ...prev]);
     try {
-      await createEvent(newEv);
-    } catch {
-      // Handled locally
+      const uploaded = await uploadDocument(matter.id, file, (percent) => {
+        setUploadProgress(percent);
+      });
+
+      // Add to documents list
+      const newDoc = {
+        id: uploaded.id,
+        matter_id: uploaded.matter_id,
+        title: uploaded.title,
+        file_type: uploaded.file_type,
+        file_size: uploaded.file_size,
+        upload_status: uploaded.upload_status,
+        ocr_applied: uploaded.ocr_applied,
+        has_text: uploaded.upload_status === "READY",
+        has_summary: false,
+        created_at: uploaded.created_at,
+        extraction_note: uploaded.extraction_note,
+      };
+
+      setDocuments((prev) => [newDoc, ...prev]);
+      setSelectedDoc(newDoc);
+      setUploadProgress(0);
+    } catch (err) {
+      setUploadError(err.message || "Upload failed");
+    } finally {
+      setIsUploading(false);
+      // Clear file input
+      e.target.value = "";
     }
-    setShowEventModal(false);
-    setEventForm({
-      title: "",
-      event_type: "HEARING",
-      date: new Date().toISOString().split("T")[0],
-      time: "10:30",
-      priority: 2,
-      notes: "",
-    });
+  }
+
+  // ─── Fetch Document Text ───────────────────────────────────────────────────
+  async function handleSelectDocument(doc) {
+    setSelectedDoc(doc);
+
+    // If the document doesn't have full text yet, fetch it
+    if (doc.has_text && !doc.extracted_text) {
+      setLoadingDocText(true);
+      try {
+        const fullDoc = await getDocumentText(doc.id);
+        // Merge full text into the selected doc
+        setSelectedDoc((prev) => ({
+          ...prev,
+          extracted_text: fullDoc.extracted_text,
+          summary: fullDoc.summary,
+          char_count: fullDoc.char_count,
+        }));
+        // Update in the documents list too
+        setDocuments((prev) =>
+          prev.map((d) =>
+            d.id === doc.id
+              ? { ...d, extracted_text: fullDoc.extracted_text, summary: fullDoc.summary }
+              : d
+          )
+        );
+      } catch (err) {
+        console.error("Failed to fetch document text:", err);
+      } finally {
+        setLoadingDocText(false);
+      }
+    }
   }
 
   if (loading) {
@@ -942,12 +1279,56 @@ export default function CaseWorkspacePage() {
                 <span className="doc-count">{documents.length} Files</span>
               </div>
 
+              {/* Upload Section */}
+              <div className="doc-upload-section">
+                <label htmlFor="doc-upload-input" className="doc-upload-label">
+                  <Plus size={16} style={{ marginRight: 6 }} />
+                  <span>Upload Document</span>
+                  <input
+                    id="doc-upload-input"
+                    type="file"
+                    accept=".pdf,.docx,.png,.jpg,.jpeg"
+                    onChange={handleDocumentUpload}
+                    disabled={isUploading}
+                    style={{ display: "none" }}
+                  />
+                </label>
+                {isUploading && (
+                  <div className="upload-progress-bar">
+                    <div
+                      className="upload-progress-fill"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                    <span className="upload-progress-text">{uploadProgress}%</span>
+                  </div>
+                )}
+                {uploadError && (
+                  <div className="upload-error-box">
+                    <AlertTriangle size={14} style={{ marginRight: 4 }} />
+                    {uploadError}
+                  </div>
+                )}
+                <p className="doc-upload-hint">
+                  PDF, DOCX, PNG, JPG up to 20MB
+                </p>
+              </div>
+
+              {/* Document List */}
               <div className="doc-files-list">
+                {documents.length === 0 && !isUploading && (
+                  <div className="doc-list-empty">
+                    <FileText size={32} color="#94a3b8" />
+                    <p>No documents uploaded yet.</p>
+                    <p className="doc-empty-hint">
+                      Upload pleadings, evidence, or court orders above.
+                    </p>
+                  </div>
+                )}
                 {documents.map((doc) => (
                   <div
                     key={doc.id}
                     className={`doc-item-card ${selectedDoc?.id === doc.id ? "selected" : ""}`}
-                    onClick={() => setSelectedDoc(doc)}
+                    onClick={() => handleSelectDocument(doc)}
                   >
                     <div className="doc-item-icon">
                       <FileText size={18} />
@@ -955,8 +1336,17 @@ export default function CaseWorkspacePage() {
                     <div className="doc-item-info">
                       <div className="doc-item-title">{doc.title}</div>
                       <div className="doc-item-meta">
-                        <span className="doc-type-pill">{doc.type}</span>
-                        <span>{doc.date}</span>
+                        <span className={`doc-status-pill status-${doc.upload_status?.toLowerCase()}`}>
+                          {doc.upload_status === "READY" && doc.ocr_applied && "📷 OCR"}
+                          {doc.upload_status === "READY" && !doc.ocr_applied && "✓ Ready"}
+                          {doc.upload_status === "FAILED" && "✗ Failed"}
+                          {doc.upload_status === "PROCESSING" && "⏳ Processing"}
+                          {doc.upload_status === "PENDING" && "⏳ Pending"}
+                        </span>
+                        <span className="doc-type-pill">{doc.file_type?.toUpperCase()}</span>
+                        <span className="doc-size-text">
+                          {(doc.file_size / 1024).toFixed(0)} KB
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -972,24 +1362,71 @@ export default function CaseWorkspacePage() {
                     <div className="reader-title-area">
                       <FileText size={18} color="#0284c7" />
                       <h2>{selectedDoc.title}</h2>
+                      {selectedDoc.ocr_applied && (
+                        <span className="reader-ocr-badge" title="Text extracted via OCR">
+                          📷 OCR Applied
+                        </span>
+                      )}
                     </div>
                     <div className="reader-actions">
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => navigator.clipboard.writeText(selectedDoc.content)}
-                      >
-                        <Copy size={14} style={{ marginRight: 4 }} />
-                        Copy Text
-                      </button>
+                      {selectedDoc.extracted_text && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            navigator.clipboard.writeText(selectedDoc.extracted_text)
+                          }
+                        >
+                          <Copy size={14} style={{ marginRight: 4 }} />
+                          Copy Text
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   <div className="reader-document-paper">
-                    <pre className="document-paper-text">{selectedDoc.content}</pre>
+                    {loadingDocText && (
+                      <div className="doc-loading-state">
+                        <span className="loading-spinner-ring" />
+                        <p>Loading extracted text...</p>
+                      </div>
+                    )}
+                    {!loadingDocText && selectedDoc.upload_status === "FAILED" && (
+                      <div className="doc-error-state">
+                        <AlertTriangle size={32} color="#dc2626" />
+                        <p>Text extraction failed for this document.</p>
+                        {selectedDoc.extraction_note && (
+                          <p className="doc-error-note">{selectedDoc.extraction_note}</p>
+                        )}
+                      </div>
+                    )}
+                    {!loadingDocText &&
+                      selectedDoc.upload_status === "READY" &&
+                      selectedDoc.extracted_text && (
+                        <>
+                          {selectedDoc.summary && (
+                            <div className="doc-summary-box">
+                              <h4>AI Summary</h4>
+                              <p>{selectedDoc.summary}</p>
+                            </div>
+                          )}
+                          <pre className="document-paper-text">
+                            {selectedDoc.extracted_text}
+                          </pre>
+                        </>
+                      )}
+                    {!loadingDocText &&
+                      selectedDoc.upload_status === "READY" &&
+                      !selectedDoc.extracted_text && (
+                        <div className="doc-no-text-state">
+                          <FileText size={32} color="#64748b" />
+                          <p>No extracted text available.</p>
+                        </div>
+                      )}
                   </div>
                 </div>
               ) : (
                 <div className="no-doc-selected">
+                  <FileText size={48} color="#cbd5e1" />
                   <p>Select a document from the left sidebar to read or inspect.</p>
                 </div>
               )}

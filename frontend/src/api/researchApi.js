@@ -48,6 +48,8 @@ export async function submitQuery(queryText, filters = {}) {
       jurisdiction: filters.jurisdiction || "Supreme Court of India",
       court_level: filters.courtLevel || "All Courts",
       date_range: filters.dateRange || "all",
+      matter_id: filters.matter_id || null,  // Phase 3: Document-aware retrieval
+      firm_id: filters.firm_id || null,      // Phase 3: Document-aware retrieval
       // NOTE: candidate_answer is intentionally omitted here.
       // That field is only for explicitly supplying a pre-written answer
       // to the verification pipeline. Normal search must leave it empty

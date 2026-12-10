@@ -65,6 +65,8 @@ class UniversalQueryInput(BaseModel):
     court_level: Optional[str] = "All Courts"
     date_range: Optional[str] = "all"
     candidate_answer: Optional[str] = None
+    matter_id: Optional[str] = None  # Phase 3: Enable document-aware retrieval
+    firm_id: Optional[str] = None    # Phase 3: Enable document-aware retrieval
 
 
 @router.post("/query", response_model=QuerySubmitResponse)
@@ -92,9 +94,15 @@ def submit_query(req: UniversalQueryInput):
     if norm_req.candidate_answer and norm_req.candidate_answer.strip():
         raw_answer = norm_req.candidate_answer.strip()
     else:
-        # Step A: Retrieve authoritative legal passages
+        # Step A: Retrieve authoritative legal passages (Phase 3: include documents if matter_id provided)
         try:
-            candidate_passages = retrieve_passages(norm_req.query_text, top_k=5)
+            candidate_passages = retrieve_passages(
+                norm_req.query_text,
+                top_k=5,
+                matter_id=req.matter_id,
+                firm_id=req.firm_id or "firm_default",
+                include_documents=bool(req.matter_id)
+            )
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

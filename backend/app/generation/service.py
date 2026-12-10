@@ -192,3 +192,132 @@ def generate_answer(query_text: str, passages: List[Dict[str, Any]]) -> str:
     """Public helper function for legal answer generation."""
     service = LegalAnswerGenerationService.get_instance()
     return service.generate(query_text=query_text, passages=passages)
+
+
+def call_groq(system_prompt: str, user_prompt: str, max_tokens: int = 1500) -> str:
+    """
+    Low-level Groq helper for arbitrary system/user prompts.
+    Reuses key-rotation and retry logic from LegalAnswerGenerationService.
+    Raises GenerationServiceError on failure.
+    """
+    svc = LegalAnswerGenerationService.get_instance()
+    keys = svc._get_api_keys()
+    if not keys:
+        raise GenerationServiceError("GROQ_API_KEY is not configured.")
+
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    payload = {
+        "model": svc.model_name,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user",   "content": user_prompt},
+        ],
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "max_tokens": max_tokens,
+        "seed": 42,
+    }
+    data_bytes = json.dumps(payload).encode("utf-8")
+    last_error = None
+
+    for attempt in range(3):
+        for key in keys:
+            req = urllib.request.Request(
+                url,
+                data=data_bytes,
+                headers={
+                    "Authorization": f"Bearer {key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "HALO-Pipeline/1.0",
+                },
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    resp_data = json.loads(resp.read().decode("utf-8"))
+                    text = (
+                        resp_data.get("choices", [{}])[0]
+                        .get("message", {})
+                        .get("content", "")
+                        .strip()
+                    )
+                    if text:
+                        return text
+            except urllib.error.HTTPError as e:
+                last_error = e
+                if e.code == 429:
+                    retry_after = 2.0
+                    try:
+                        retry_after = float(e.headers.get("retry-after", 2)) + 0.5
+                    except Exception:
+                        pass
+                    time.sleep(retry_after)
+                elif e.code == 404:
+                    payload["model"] = "openai/gpt-oss-120b"
+                    data_bytes = json.dumps(payload).encode("utf-8")
+            except Exception as e:
+                last_error = e
+
+    raise GenerationServiceError(f"Groq call failed: {last_error}")
+
+
+def call_groq(system_prompt: str, user_prompt: str, max_tokens: int = 1500) -> str:
+    """
+    Low-level Groq helper for arbitrary system/user prompts.
+    Reuses the existing key-rotation and retry logic.
+    Raises GenerationServiceError on failure.
+    """
+    svc = LegalAnswerGenerationService.get_instance()
+    keys = svc._get_api_keys()
+    if not keys:
+        raise GenerationServiceError(
+            "GROQ_API_KEY is not configured."
+        )
+
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    payload = {
+        "model": svc.model_name,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user",   "content": user_prompt},
+        ],
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "max_tokens": max_tokens,
+        "seed": 42,
+    }
+    data_bytes = json.dumps(payload).encode("utf-8")
+    last_error = None
+
+    for attempt in range(3):
+        for key in keys:
+            req = urllib.request.Request(
+                url,
+                data=data_bytes,
+                headers={
+                    "Authorization": f"Bearer {key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "HALO-Pipeline/1.0",
+                },
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    resp_data = json.loads(resp.read().decode("utf-8"))
+                    text = resp_data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                    if text:
+                        return text
+            except urllib.error.HTTPError as e:
+                last_error = e
+                if e.code == 429:
+                    retry_after = 2.0
+                    try:
+                        retry_after = float(e.headers.get("retry-after", 2)) + 0.5
+                    except Exception:
+                        pass
+                    time.sleep(retry_after)
+                elif e.code == 404:
+                    payload["model"] = "openai/gpt-oss-120b"
+                    data_bytes = json.dumps(payload).encode("utf-8")
+            except Exception as e:
+                last_error = e
+
+    raise GenerationServiceError(f"Groq call failed: {last_error}")

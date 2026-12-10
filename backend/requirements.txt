@@ -14,3 +14,9 @@ rank_bm25
 groq
 torch
 transformers
+# Document Intelligence (Phase 1)
+pymupdf
+python-docx
+pytesseract
+Pillow
+python-multipart

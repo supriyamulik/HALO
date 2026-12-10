@@ -106,6 +106,11 @@ class MatterDocument(SQLModel, table=True):
     file_key: str = Field(nullable=False)
     file_type: str = Field(default="pdf")
     file_size: int = Field(default=0)
+    # Document Intelligence fields (Phase 1)
+    extracted_text: Optional[str] = Field(default=None)
+    ocr_applied: bool = Field(default=False)
+    summary: Optional[str] = Field(default=None)
+    upload_status: str = Field(default="PENDING")  # PENDING | PROCESSING | READY | FAILED
     created_at: datetime = Field(default_factory=now_utc, nullable=False)
 
 
@@ -178,4 +183,21 @@ class TelegramPairingCode(SQLModel, table=True):
     user_id: int = Field(nullable=False, index=True)
     expires_at: datetime = Field(nullable=False)
     used_at: Optional[datetime] = Field(default=None)
+
+
+class DocumentChunk(SQLModel, table=True):
+    """
+    Stores chunked document text for RAG retrieval.
+    Each chunk is associated with a document, matter, and firm for scoped retrieval.
+    """
+    __tablename__ = "document_chunks"
+
+    id: str = Field(default_factory=generate_uuid, primary_key=True)
+    document_id: str = Field(nullable=False, index=True)  # FK to MatterDocument
+    matter_id: str = Field(nullable=False, index=True)
+    firm_id: str = Field(default="firm_default", index=True, nullable=False)
+    chunk_index: int = Field(nullable=False)  # 0-based chunk position in document
+    chunk_text: str = Field(nullable=False)  # The actual text content
+    embedding_json: Optional[str] = Field(default=None)  # JSON-serialized dense vector [float]
+    created_at: datetime = Field(default_factory=now_utc, nullable=False)
 
