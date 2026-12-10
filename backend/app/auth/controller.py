@@ -18,7 +18,9 @@ def register(req: RegisterRequest, session: Session = Depends(get_session)) -> U
 @router.post("/login", response_model=TokenResponse)
 def login(req: LoginRequest, session: Session = Depends(get_session)) -> TokenResponse:
     user = authenticate_user(session, req.email, req.password)
-    access_token = create_access_token(data={"sub": user.email, "role": user.role.value})
+    access_token = create_access_token(
+        data={"sub": user.email, "role": user.role.value, "firm_id": user.firm_id}
+    )
     return TokenResponse(access_token=access_token, token_type="bearer")
 
 

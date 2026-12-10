@@ -54,6 +54,7 @@ import {
   getDraftPreview,
   exportDraft,
   smartIntake,
+  downloadExportFile,
 } from "../api/draftingApi";
 import { listMatters } from "../api/workspaceApi";
 import "./DraftingPage.css";
@@ -451,7 +452,7 @@ export default function DraftingPage() {
       await autosaveDraftInputs(currentDraftId, formValues);
       const res = await exportDraft(currentDraftId, format, true, targetLanguage);
       if (res.download_url) {
-        window.open(res.download_url, "_blank");
+        await downloadExportFile(res.download_url, res.filename || `legal_draft.${format}`);
       }
     } catch (err) {
       alert(`Export to ${format.toUpperCase()} failed: ` + err.message);

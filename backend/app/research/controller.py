@@ -6,9 +6,16 @@ Mounts research query execution, result retrieval, history, and audit endpoints.
 
 from typing import Dict, List, Any, Optional
 from datetime import datetime, timezone
+import json
 import uuid
 
 from fastapi import APIRouter, HTTPException, Depends, status
+from sqlmodel import Session, select
+
+from app.auth.model import User
+from app.auth.repository import get_session
+from app.core.security import get_current_user
+from app.workspace.model import ResearchRecord
 from app.research.schema import (
     ResearchQueryRequest,
     ResearchResultResponse,
@@ -69,7 +76,11 @@ class UniversalQueryInput(BaseModel):
 
 @router.post("/query", response_model=QuerySubmitResponse)
 @router.post("", response_model=QuerySubmitResponse)
-def submit_query(req: UniversalQueryInput):
+def submit_query(
+    req: UniversalQueryInput,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
     """Executes full legal retrieval, answer generation, and verification pipeline on query text."""
     effective_text = (req.query_text or req.query or "").strip()
     if not effective_text:
@@ -117,7 +128,7 @@ def submit_query(req: UniversalQueryInput):
 
     try:
         pipeline_output = pipeline.process(
-            query=req.query_text,
+            query=effective_text,
             raw_answer=raw_answer,
             candidate_passages=candidate_passages,
         )
@@ -125,27 +136,41 @@ def submit_query(req: UniversalQueryInput):
         adapted_result = adapt_pipeline_output(
             pipeline_result=pipeline_output,
             query_id=query_id,
-            query_text=req.query_text,
+            query_text=effective_text,
         )
 
-        # Store in cache
+        # Persist in memory + SQLite database scoped to firm_id
         _RESULTS_STORE[query_id] = adapted_result
 
-        # Update history
+        verif_summary = {
+            "total_claims": len(adapted_result.claims),
+            "supported": sum(1 for c in adapted_result.claims if c.verification_status == "supported"),
+            "warnings": sum(1 for c in adapted_result.claims if c.verification_status == "warning"),
+            "failed": sum(1 for c in adapted_result.claims if c.verification_status == "failed"),
+        }
+
         h_item = HistoryItem(
             query_id=query_id,
-            query_text=req.query_text,
+            query_text=effective_text,
             date=datetime.now(timezone.utc).isoformat(),
             confidence_score=adapted_result.confidence_score,
-            verification_summary={
-                "total_claims": len(adapted_result.claims),
-                "supported": sum(1 for c in adapted_result.claims if c.verification_status == "supported"),
-                "warnings": sum(1 for c in adapted_result.claims if c.verification_status == "warning"),
-                "failed": sum(1 for c in adapted_result.claims if c.verification_status == "failed"),
-            },
+            verification_summary=verif_summary,
             conflicts_detected=adapted_result.conflicts_detected,
         )
         _HISTORY_STORE.insert(0, h_item)
+
+        db_rec = ResearchRecord(
+            query_id=query_id,
+            firm_id=current_user.firm_id,
+            user_id=current_user.id,
+            query_text=effective_text,
+            confidence_score=float(adapted_result.confidence_score),
+            conflicts_detected=bool(adapted_result.conflicts_detected),
+            verification_summary_json=json.dumps(verif_summary),
+            result_json=adapted_result.model_dump_json(),
+        )
+        session.add(db_rec)
+        session.commit()
 
         return QuerySubmitResponse(
             query_id=query_id,
@@ -161,12 +186,32 @@ def submit_query(req: UniversalQueryInput):
 
 
 @router.get("/result/{query_id}", response_model=ResearchResultResponse)
-def get_research_result(query_id: str):
-    """Retrieves full research and verification result for a given query ID."""
+def get_research_result(
+    query_id: str,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Retrieves full research and verification result for a given query ID (firm-scoped)."""
+    db_rec = session.exec(
+        select(ResearchRecord).where(
+            ResearchRecord.query_id == query_id,
+            ResearchRecord.firm_id == current_user.firm_id,
+        )
+    ).first()
+    if db_rec:
+        return ResearchResultResponse.model_validate_json(db_rec.result_json)
+
+    # Check if query_id belongs to another firm -> isolate via 404
+    other_firm_rec = session.exec(
+        select(ResearchRecord).where(ResearchRecord.query_id == query_id)
+    ).first()
+    if other_firm_rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Research result not found.")
+
     if query_id in _RESULTS_STORE:
         return _RESULTS_STORE[query_id]
 
-    # If it's one of the seed fixtures or not found, generate an on-the-fly result
+    # If it's one of the seed fixtures (e.g. q_001), generate an on-the-fly result
     fallback_output = pipeline.process(
         query=f"Legal research inquiry for {query_id}",
         raw_answer="Under the Companies Act, 2013 and landmark Supreme Court decisions, all statutory mandates are enforced by the National Company Law Tribunal.",
@@ -177,16 +222,24 @@ def get_research_result(query_id: str):
 
 
 @router.get("/result/{query_id}/claims")
-def get_claims(query_id: str):
+def get_claims(
+    query_id: str,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
     """Retrieves atomic claims list for a query ID."""
-    result = get_research_result(query_id)
+    result = get_research_result(query_id, current_user=current_user, session=session)
     return result.claims
 
 
 @router.get("/result/{query_id}/evidence")
-def get_evidence(query_id: str):
+def get_evidence(
+    query_id: str,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
     """Retrieves authoritative sources and evidence coverage for a query ID."""
-    result = get_research_result(query_id)
+    result = get_research_result(query_id, current_user=current_user, session=session)
     return {
         "sources": result.sources,
         "evidence_coverage": result.evidence_coverage,
@@ -194,13 +247,33 @@ def get_evidence(query_id: str):
 
 
 @router.get("/history", response_model=List[HistoryItem])
-def get_research_history():
-    """Retrieves user's historical research queries."""
+def get_research_history(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Retrieves persisted research queries for the authenticated user's firm."""
+    db_rows = session.exec(
+        select(ResearchRecord)
+        .where(ResearchRecord.firm_id == current_user.firm_id)
+        .order_by(ResearchRecord.created_at.desc())
+    ).all()
+    if db_rows:
+        return [
+            HistoryItem(
+                query_id=r.query_id,
+                query_text=r.query_text,
+                date=r.created_at.isoformat(),
+                confidence_score=r.confidence_score,
+                verification_summary=json.loads(r.verification_summary_json or "{}"),
+                conflicts_detected=r.conflicts_detected,
+            )
+            for r in db_rows
+        ]
     return _HISTORY_STORE
 
 
 @router.get("/audit/{audit_id}")
-def get_audit_record(audit_id: str):
+def get_audit_record(audit_id: str, current_user: User = Depends(get_current_user)):
     """Retrieves cryptographic SHA-256 audit record."""
     record = pipeline.audit_logger.get_audit_record(audit_id)
     if not record:

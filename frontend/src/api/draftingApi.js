@@ -94,3 +94,17 @@ export async function smartIntake(templateId, message, fileContent, fileName, cu
   });
   return data;
 }
+
+export async function downloadExportFile(downloadUrl, fallbackFilename = "legal_export.pdf") {
+  // downloadUrl comes back as e.g. /api/v1/exports/download/<filename>
+  const relativePath = downloadUrl.replace(/^\/api\/v1/, "");
+  const response = await api.get(relativePath, { responseType: "blob" });
+  const blobUrl = URL.createObjectURL(response.data);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = fallbackFilename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+}

@@ -7,6 +7,7 @@ export default function ClaimBadge({ claim, passages = [] }) {
 
   const status = (claim.status || 'SUPPORTED').toUpperCase();
   const isVerified = status === 'SUPPORTED';
+  const isExternal = status === 'UNVERIFIED_EXTERNAL' || status === 'WEB_SOURCE';
   const isFlagged = status === 'FLAGGED' || status === 'PARTIALLY_SUPPORTED';
 
   const badgeTheme = isVerified
@@ -16,6 +17,14 @@ export default function ClaimBadge({ claim, passages = [] }) {
         text: 'var(--verified-text)',
         icon: '✅',
         label: 'VERIFIED'
+      }
+    : isExternal
+    ? {
+        bg: 'var(--flagged-bg)',
+        border: 'var(--flagged-border)',
+        text: 'var(--flagged-text)',
+        icon: '🌐',
+        label: 'WEB SOURCE (UNVERIFIED)'
       }
     : isFlagged
     ? {

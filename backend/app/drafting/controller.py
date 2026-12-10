@@ -26,9 +26,12 @@ from fastapi.responses import HTMLResponse, FileResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
+from app.auth.model import User
 from app.auth.repository import get_session
+from app.core.security import get_current_user
 from app.workspace.model import Draft, DraftVersion, Export, now_utc
 from app.workspace.repository import TenantRepository
+from app.copilot.triage import triage_message
 from app.drafting.registry import list_templates, get_template
 from app.drafting.assembly import (
     assemble_document,
@@ -74,13 +77,19 @@ class SmartIntakeRequest(BaseModel):
 # ─── Template Endpoints ───────────────────────────────────────────────────────
 
 @router.get("/templates")
-def api_list_templates(category: Optional[str] = Query(None)):
+def api_list_templates(
+    category: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_user),
+):
     """List available statutory and pleading templates, optionally filtered by category."""
     return list_templates(category=category)
 
 
 @router.get("/templates/{template_id}")
-def api_get_template(template_id: str):
+def api_get_template(
+    template_id: str,
+    current_user: User = Depends(get_current_user),
+):
     """Returns the template manifest and active JSON form schema."""
     tmpl = get_template(template_id)
     if not tmpl:
@@ -96,18 +105,18 @@ def api_get_template(template_id: str):
 @router.get("/drafts")
 def api_list_drafts(
     matter_id: Optional[str] = Query(None),
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Lists drafts for the firm, optionally filtered by matter_id."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    """Lists drafts for the authenticated user's firm, optionally filtered by matter_id."""
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     return repo.list_drafts(matter_id=matter_id)
 
 
 @router.post("/drafts", status_code=status.HTTP_201_CREATED)
 def api_create_draft(
     req: DraftCreateRequest,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Creates a new draft from template and initial inputs."""
@@ -118,14 +127,15 @@ def api_create_draft(
             detail=f"Template '{req.template_id}' does not exist."
         )
 
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     title = req.title or tmpl.title
 
     draft = Draft(
-        firm_id=firm_id,
+        firm_id=current_user.firm_id,
         matter_id=req.matter_id,
         template_id=req.template_id,
         title=title,
+        created_by=current_user.id,
         status="DRAFT"
     )
     repo.create_draft(draft)
@@ -146,11 +156,11 @@ def api_create_draft(
 @router.get("/drafts/{draft_id}")
 def api_get_draft(
     draft_id: str,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Returns draft metadata, versions, and current working input."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     draft = repo.get_draft(draft_id)
     if not draft:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found.")
@@ -170,11 +180,11 @@ def api_get_draft(
 def api_autosave_inputs(
     draft_id: str,
     req: DraftInputsUpdateRequest,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Autosaves inputs to draft record, updating the latest draft version."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     draft = repo.get_draft(draft_id)
     if not draft:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found.")
@@ -199,11 +209,11 @@ def api_autosave_inputs(
 @router.post("/drafts/{draft_id}/generate")
 def api_generate_draft(
     draft_id: str,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Validates, assembles legal text, computes SHA-256 hash, and performs clause verification."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     draft = repo.get_draft(draft_id)
     if not draft:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found.")
@@ -256,11 +266,11 @@ def api_generate_draft(
 def api_preview_draft(
     draft_id: str,
     target_language: Optional[str] = None,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Returns HTML preview of the assembled document text."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     draft = repo.get_draft(draft_id)
     if not draft:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found.")
@@ -304,11 +314,11 @@ def api_preview_draft(
 def api_export_draft(
     draft_id: str,
     req: ExportRequest,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Exports draft to .docx or .pdf with embedded SHA-256 checksum."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     draft = repo.get_draft(draft_id)
     if not draft:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Draft not found.")
@@ -363,22 +373,31 @@ def api_export_draft(
 
 
 @router.get("/exports/download/{filename}")
-def api_download_export_file(filename: str):
-    """Direct local download endpoint for exported legal instruments."""
-    path = STORAGE_ROOT / filename
-    if not path.exists():
+def api_download_export_file(
+    filename: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Authenticated local download endpoint for exported legal instruments."""
+    safe_name = Path(filename).name
+    if safe_name != filename or ".." in filename:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename.")
+    path = (STORAGE_ROOT / safe_name).resolve()
+    if STORAGE_ROOT.resolve() not in path.parents or not path.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Export file not found.")
 
-    media_type = "application/pdf" if filename.endswith(".pdf") else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    media_type = "application/pdf" if safe_name.endswith(".pdf") else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     return FileResponse(
         path=str(path),
         media_type=media_type,
-        filename=filename
+        filename=safe_name
     )
 
 
 @router.post("/drafts/smart-intake")
-def api_smart_intake(req: SmartIntakeRequest):
+def api_smart_intake(
+    req: SmartIntakeRequest,
+    current_user: User = Depends(get_current_user),
+):
     """
     Intelligent Conversational & Document Intake Engine:
     Parses user natural chat responses and uploaded file text in English, Hindi, or Hinglish,
@@ -394,7 +413,43 @@ def api_smart_intake(req: SmartIntakeRequest):
 
     inputs = dict(req.current_inputs or {})
     newly_extracted = []
-    
+
+    fields_list = tmpl.schema_definition.get("fields", [])
+    required_fields = [f for f in fields_list if f.get("required")]
+
+    # Guard against greetings / unclear noise / off-topic prompts when no file is uploaded
+    if req.message and not (req.file_content and req.file_content.strip()):
+        msg_triage = triage_message(req.message, allow_practice=False)
+        filled_req_pre = [f["id"] for f in required_fields if inputs.get(f["id"]) not in [None, ""]]
+        comp_pre = int((len(filled_req_pre) / len(required_fields)) * 100) if required_fields else 100
+        unfilled_pre = [f for f in required_fields if inputs.get(f["id"]) in [None, ""]]
+        next_pre = unfilled_pre[0].get("label", unfilled_pre[0]["id"]) if unfilled_pre else "document details"
+
+        if msg_triage.category in {"GREETING", "ACKNOWLEDGMENT"}:
+            return {
+                "updated_inputs": inputs,
+                "ai_response": (
+                    f"Hello! I am ready to draft **{tmpl.title}**.\n\n"
+                    f"Share party/case details in plain English, Hindi, or Hinglish (or drag & drop a notice/PDF), "
+                    f"starting with **{next_pre}**."
+                ),
+                "completion_percent": comp_pre,
+                "missing_fields": [f.get("label", f["id"]) for f in unfilled_pre],
+                "newly_extracted_fields": [],
+            }
+
+        if msg_triage.category in {"REJECTED_ADVERSARIAL", "REJECTED_OFF_TOPIC", "REJECTED_UNCLEAR"}:
+            return {
+                "updated_inputs": inputs,
+                "ai_response": (
+                    f"Please provide relevant party, amount, date, or instrument details for **{tmpl.title}** "
+                    f"(next needed: **{next_pre}**). Off-topic or unclear inputs are not processed."
+                ),
+                "completion_percent": comp_pre,
+                "missing_fields": [f.get("label", f["id"]) for f in unfilled_pre],
+                "newly_extracted_fields": [],
+            }
+
     raw_texts = []
     if req.message:
         raw_texts.append(req.message)
@@ -537,8 +592,6 @@ def api_smart_intake(req: SmartIntakeRequest):
             newly_extracted.append("premises_address")
 
     # 9. Apply schema defaults for fields still unfilled
-    fields_list = tmpl.schema_definition.get("fields", [])
-    required_fields = [f for f in fields_list if f.get("required")]
     for f in fields_list:
         if f.get("default") is not None and f["id"] not in inputs:
             inputs[f["id"]] = f["default"]

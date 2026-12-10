@@ -114,3 +114,12 @@ export async function getDashboardSummary() {
   const { data } = await api.get("/dashboard/summary");
   return data;
 }
+
+export async function sendCopilotMessage({ message, matterId, sessionId }) {
+  const { data } = await api.post("/copilot/chat", {
+    message,
+    matter_id: matterId || null,
+    session_id: sessionId || null,
+  });
+  return data;
+}

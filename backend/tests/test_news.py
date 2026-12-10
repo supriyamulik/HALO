@@ -8,6 +8,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
 from app.api.main import app
+from app.auth.repository import get_session
 from app.news.service import (
     get_indian_legal_news,
     format_news_for_telegram,
@@ -21,7 +22,12 @@ test_engine = create_engine(
     connect_args={"check_same_thread": False},
     poolclass=StaticPool,
 )
-SQLModel.metadata.create_all(test_engine)
+
+
+def get_test_session():
+    with Session(test_engine) as session:
+        yield session
+
 
 client = TestClient(app)
 
@@ -81,6 +87,7 @@ def test_get_indian_legal_news_mocked(mock_client_cls):
 
 
 def test_telegram_news_command():
+    SQLModel.metadata.create_all(test_engine)
     with Session(test_engine) as session:
         with patch("app.telegram.service.get_indian_legal_news") as mock_fetch:
             mock_fetch.return_value = [
@@ -102,18 +109,32 @@ def test_telegram_news_command():
 
 
 def test_api_news_endpoint():
-    with patch("app.news.controller.get_indian_legal_news") as mock_fetch:
-        mock_fetch.return_value = [
-            {
-                "title": "NCLAT issues notice on IBC resolution",
-                "source": "India Legal",
-                "link": "https://example.com/ibc",
-                "published_at": "04 Nov 2026",
-            }
-        ]
-        response = client.get("/api/v1/news/legal?query=IBC")
-        assert response.status_code == 200
-        data = response.json()
-        assert data["status"] == "ok"
-        assert data["count"] == 1
-        assert data["articles"][0]["title"] == "NCLAT issues notice on IBC resolution"
+    SQLModel.metadata.create_all(test_engine)
+    app.dependency_overrides[get_session] = get_test_session
+    try:
+        client.post("/api/v1/auth/register", json={
+            "email": "news_adv@example.com",
+            "password": "Password123!",
+            "role": "LAWYER",
+        })
+        login_res = client.post("/api/v1/auth/login", json={"email": "news_adv@example.com", "password": "Password123!"})
+        headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+        with patch("app.news.controller.get_indian_legal_news") as mock_fetch:
+            mock_fetch.return_value = [
+                {
+                    "title": "NCLAT issues notice on IBC resolution",
+                    "source": "India Legal",
+                    "link": "https://example.com/ibc",
+                    "published_at": "04 Nov 2026",
+                }
+            ]
+            response = client.get("/api/v1/news/legal?query=IBC", headers=headers)
+            assert response.status_code == 200
+            data = response.json()
+            assert data["status"] == "ok"
+            assert data["count"] == 1
+            assert data["articles"][0]["title"] == "NCLAT issues notice on IBC resolution"
+    finally:
+        app.dependency_overrides.clear()
+        SQLModel.metadata.drop_all(test_engine)

@@ -31,15 +31,26 @@ def client_fixture():
 from unittest.mock import patch
 
 
+def auth_headers(client: TestClient) -> dict:
+    client.post("/api/v1/auth/register", json={
+        "email": "res_user@example.com",
+        "password": "Password123!",
+        "role": "RESEARCHER",
+    })
+    res = client.post("/api/v1/auth/login", json={"email": "res_user@example.com", "password": "Password123!"})
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
 @patch("app.research.controller.generate_answer", return_value="Under Section 135 of the Companies Act, 2013, every qualifying company must constitute a Corporate Social Responsibility Committee.")
 def test_research_query_submit(mock_gen, client: TestClient):
+    headers = auth_headers(client)
     payload = {
         "query_text": "Is CSR committee mandatory under Section 135 of Companies Act, 2013?",
         "jurisdiction": "Supreme Court of India",
         "court_level": "All Courts",
         "date_range": "all",
     }
-    response = client.post("/api/v1/research/query", json=payload)
+    response = client.post("/api/v1/research/query", json=payload, headers=headers)
     assert response.status_code == 200
     data = response.json()
     assert "query_id" in data
@@ -53,18 +64,20 @@ def test_research_query_submit(mock_gen, client: TestClient):
 
 
 def test_research_query_generation_failure_503(client: TestClient):
+    headers = auth_headers(client)
     from app.generation.service import GenerationServiceError
     with patch("app.research.controller.generate_answer", side_effect=GenerationServiceError("Groq quota exceeded")):
         payload = {
             "query_text": "Is CSR committee mandatory under Section 135 of Companies Act, 2013?",
         }
-        response = client.post("/api/v1/research/query", json=payload)
+        response = client.post("/api/v1/research/query", json=payload, headers=headers)
         assert response.status_code == 503
         assert "Legal answer generation failed" in response.json()["detail"]
 
 
 def test_research_history_get(client: TestClient):
-    response = client.get("/api/v1/research/history")
+    headers = auth_headers(client)
+    response = client.get("/api/v1/research/history", headers=headers)
     assert response.status_code == 200
     history = response.json()
     assert isinstance(history, list)
@@ -72,7 +85,8 @@ def test_research_history_get(client: TestClient):
 
 
 def test_research_result_get(client: TestClient):
-    response = client.get("/api/v1/research/result/q_001")
+    headers = auth_headers(client)
+    response = client.get("/api/v1/research/result/q_001", headers=headers)
     assert response.status_code == 200
     data = response.json()
     assert data["query_id"] == "q_001"

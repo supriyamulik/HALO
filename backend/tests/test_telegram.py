@@ -50,8 +50,16 @@ def test_telegram_pairing_and_commands(client: TestClient):
     })
     assert "You are not paired" in res_agenda_unpaired.json()["reply_text"]
 
-    # 3. Generate pairing OTP from web app
-    otp_res = client.post("/api/v1/telegram/pairing-codes", params={"user_id": 1})
+    # 3. Generate pairing OTP from authenticated web app user
+    client.post("/api/v1/auth/register", json={
+        "email": "tg_adv@example.com",
+        "password": "Password123!",
+        "role": "LAWYER",
+    })
+    login_res = client.post("/api/v1/auth/login", json={"email": "tg_adv@example.com", "password": "Password123!"})
+    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    otp_res = client.post("/api/v1/telegram/pairing-codes", headers=headers)
     assert otp_res.status_code == 200
     otp = otp_res.json()["otp"]
     assert len(otp) == 6
@@ -67,7 +75,7 @@ def test_telegram_pairing_and_commands(client: TestClient):
     assert "Successfully paired with HALO" in res_auth.json()["reply_text"]
 
     # 5. Check pairing status
-    status_res = client.get("/api/v1/telegram/status", params={"user_id": 1})
+    status_res = client.get("/api/v1/telegram/status", headers=headers)
     assert status_res.status_code == 200
     assert status_res.json()["is_paired"] is True
 

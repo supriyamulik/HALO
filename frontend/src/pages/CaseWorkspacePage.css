@@ -412,6 +412,37 @@
   border-radius: 4px;
 }
 
+.bubble-confidence.unverified,
+.bubble-badge.badge-unverified_external {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.bubble-confidence.fail-closed,
+.bubble-badge.badge-rejected,
+.bubble-badge.badge-fail_closed,
+.bubble-badge.badge-service_unavailable {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.bubble-external-warning {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 3px solid #d97706;
+  color: #92400e;
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  margin-bottom: 0.35rem;
+}
+
+.chat-bubble-content.kind-rejected {
+  background: #fffafa;
+  border-color: #fecaca;
+}
+
 .bubble-time {
   margin-left: auto;
   opacity: 0.7;

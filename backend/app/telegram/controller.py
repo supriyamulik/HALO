@@ -16,7 +16,9 @@ from fastapi import APIRouter, HTTPException, Depends, Header, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
+from app.auth.model import User
 from app.auth.repository import get_session
+from app.core.security import get_current_user
 from app.workspace.model import TelegramLink
 from app.telegram.service import TelegramGatewayService
 
@@ -93,11 +95,11 @@ class PairingCodeResponse(BaseModel):
 
 @router.post("/pairing-codes", response_model=PairingCodeResponse)
 def api_generate_pairing_code(
-    user_id: int = 1,  # In production, injected from current_user
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Generates a secure 6-digit OTP for Telegram bot pairing."""
-    otp, expires_at = TelegramGatewayService.generate_pairing_otp(session, user_id=user_id)
+    otp, expires_at = TelegramGatewayService.generate_pairing_otp(session, user_id=current_user.id)
     return PairingCodeResponse(
         otp=otp,
         expires_at=expires_at.isoformat(),
@@ -107,12 +109,12 @@ def api_generate_pairing_code(
 
 @router.get("/status")
 def api_get_pairing_status(
-    user_id: int = 1,
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Checks whether the user currently has an active paired Telegram account."""
     statement = select(TelegramLink).where(
-        TelegramLink.user_id == user_id,
+        TelegramLink.user_id == current_user.id,
         TelegramLink.revoked_at == None  # noqa: E711
     )
     link = session.exec(statement).first()
@@ -126,12 +128,12 @@ def api_get_pairing_status(
 
 @router.delete("/link")
 def api_unpair_telegram(
-    user_id: int = 1,
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Unpairs Telegram account for the user."""
     statement = select(TelegramLink).where(
-        TelegramLink.user_id == user_id,
+        TelegramLink.user_id == current_user.id,
         TelegramLink.revoked_at == None  # noqa: E711
     )
     link = session.exec(statement).first()

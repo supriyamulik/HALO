@@ -9,14 +9,68 @@ export default function AnswerBlock({ response }) {
 
   if (!response) return null;
 
-  const isAuthoritative = response.is_authoritative !== false && !response.fail_closed;
+  const isGreeting = response.source_type === 'CONVERSATIONAL_GREETING';
+  const isGoogleSource = response.source_type === 'GOOGLE_SEARCH' || response.is_google_source;
+  const isAuthoritative = response.is_authoritative !== false && !response.fail_closed && !isGoogleSource;
   const confidenceScore = response.confidence_score || (isAuthoritative ? 0.91 : 0.35);
   const claims = response.claims || [];
   const passages = response.retrieved_passages || [];
   const rawAnswer = response.answer || '';
 
-  // Render Fail-Closed Block if unverified
-  if (!isAuthoritative) {
+  // Render friendly conversational greeting without corpus/verification chrome
+  if (isGreeting) {
+    return (
+      <div
+        className="animate-slide-up"
+        style={{
+          backgroundColor: 'var(--surface-card)',
+          border: '1px solid var(--border)',
+          borderRadius: 'var(--radius-lg)',
+          boxShadow: 'var(--shadow-sm)',
+          maxWidth: '720px',
+          overflow: 'hidden'
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 18px',
+            borderBottom: '1px solid var(--border)',
+            backgroundColor: 'var(--surface-input)'
+          }}
+        >
+          <span style={{ color: 'var(--brand-primary)', fontSize: '16px' }}>⚖</span>
+          <span
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: 'var(--text-sm)',
+              fontWeight: '600',
+              color: 'var(--brand-primary)',
+              letterSpacing: '0.03em'
+            }}
+          >
+            HALO · Legal Research Assistant
+          </span>
+        </div>
+        <div
+          style={{
+            padding: '16px 20px',
+            color: 'var(--text-primary)',
+            fontSize: 'var(--text-base)',
+            lineHeight: '1.65',
+            whiteSpace: 'pre-wrap'
+          }}
+        >
+          {rawAnswer.replace(/\*\*/g, '')}
+        </div>
+      </div>
+    );
+  }
+
+  // Render Fail-Closed Block if unverified (excluding external web fallback which shows an unverified warning banner)
+  if (!isAuthoritative && !isGoogleSource) {
     return (
       <div
         className="animate-slide-up"
@@ -128,9 +182,9 @@ export default function AnswerBlock({ response }) {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {response.source_type === 'GOOGLE_SEARCH' || response.is_google_source ? (
+          {isGoogleSource ? (
             <>
-              <span style={{ color: '#2563EB', fontSize: '16px' }}>🌐</span>
+              <span style={{ color: 'var(--flagged-text)', fontSize: '16px' }}>🌐</span>
               <span
                 style={{
                   fontFamily: 'var(--font-display)',
@@ -145,15 +199,15 @@ export default function AnswerBlock({ response }) {
               <span
                 style={{
                   fontSize: '11px',
-                  backgroundColor: 'rgba(37, 99, 235, 0.1)',
-                  color: '#1D4ED8',
-                  border: '1px solid rgba(37, 99, 235, 0.3)',
+                  backgroundColor: 'var(--flagged-bg)',
+                  color: 'var(--flagged-text)',
+                  border: '1px solid var(--flagged-border)',
                   padding: '1px 8px',
                   borderRadius: 'var(--radius-pill)',
                   fontWeight: '600'
                 }}
               >
-                Google Score: {response.source_score || 78}%
+                Unverified · Outside Closed Corpus
               </span>
             </>
           ) : (
@@ -187,8 +241,42 @@ export default function AnswerBlock({ response }) {
           )}
         </div>
 
-        <ConfidenceScore score={confidenceScore} isAuthoritative={isAuthoritative} />
+        {isGoogleSource ? (
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '4px 10px',
+              backgroundColor: 'var(--flagged-bg)',
+              border: '1px solid var(--flagged-border)',
+              borderRadius: 'var(--radius-pill)',
+              fontSize: 'var(--text-xs)',
+              fontWeight: '600',
+              color: 'var(--flagged-text)'
+            }}
+          >
+            <span>⚠ Not NLI-Verified</span>
+          </div>
+        ) : (
+          <ConfidenceScore score={confidenceScore} isAuthoritative={isAuthoritative} />
+        )}
       </div>
+
+      {isGoogleSource && (
+        <div
+          style={{
+            padding: '10px 18px',
+            backgroundColor: 'var(--flagged-bg)',
+            borderBottom: '1px solid var(--flagged-border)',
+            color: 'var(--flagged-text)',
+            fontSize: 'var(--text-xs)',
+            lineHeight: '1.5'
+          }}
+        >
+          ⚠ <strong>Outside Closed Legal Corpus:</strong> This query relates to an external statute or web topic outside HALO’s 12,223-passage Corporate Law & SC index. It has <strong>not</strong> passed DeBERTa-v3 NLI or Gazette verification — verify primary law before relying on it.
+        </div>
+      )}
 
       {/* 2. Substantive Answer Body */}
       <div style={{ padding: '20px 22px' }}>
