@@ -7,11 +7,15 @@ Statutory Deadlines, and Dashboard Summary Widgets.
 
 from typing import Dict, List, Any, Optional
 from datetime import datetime, date, timedelta, timezone
-from fastapi import APIRouter, HTTPException, Depends, Query, status, Response
+from fastapi import APIRouter, HTTPException, Depends, Query, status, Response, Security
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from app.auth.repository import get_session
+from app.auth.model import User
+from app.auth.repository import get_session, get_user_by_email
+from app.auth.service import decode_access_token
+from app.core.security import get_current_user, security_bearer
 from app.workspace.model import (
     Client,
     LegalMatter,
@@ -83,22 +87,22 @@ class NoteCreateRequest(BaseModel):
 
 @router.get("/clients", response_model=List[Client])
 def api_list_clients(
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     return repo.list_clients()
 
 
 @router.post("/clients", status_code=status.HTTP_201_CREATED, response_model=Client)
 def api_create_client(
     req: ClientCreateRequest,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     client = Client(
-        firm_id=firm_id,
+        firm_id=current_user.firm_id,
         client_name=req.client_name,
         client_type=req.client_type,
         cin=req.cin,
@@ -116,22 +120,22 @@ def api_list_matters(
     status: Optional[str] = Query(None),
     forum_type: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     return repo.list_matters(status=status, forum_type=forum_type, search=search)
 
 
 @router.post("/matters", status_code=status.HTTP_201_CREATED, response_model=LegalMatter)
 def api_create_matter(
     req: MatterCreateRequest,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     matter = LegalMatter(
-        firm_id=firm_id,
+        firm_id=current_user.firm_id,
         client_id=req.client_id,
         matter_name=req.matter_name,
         forum_type=req.forum_type,
@@ -140,6 +144,7 @@ def api_create_matter(
         opposing_parties=req.opposing_parties,
         statutory_act=req.statutory_act,
         lead_advocate_name=req.lead_advocate_name,
+        created_by=current_user.id,
         status=req.status,
     )
     return repo.create_matter(matter)
@@ -148,10 +153,10 @@ def api_create_matter(
 @router.get("/matters/{matter_id}")
 def api_get_matter(
     matter_id: str,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     matter = repo.get_matter(matter_id)
     if not matter:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found.")
@@ -175,11 +180,11 @@ def api_get_matter(
 @router.get("/matters/{matter_id}/timeline")
 def api_get_matter_timeline(
     matter_id: str,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Returns a unified chronologically ordered timeline feed of hearings, drafts, notes, filings."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     matter = repo.get_matter(matter_id)
     if not matter:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found.")
@@ -227,14 +232,18 @@ def api_get_matter_timeline(
 def api_add_matter_note(
     matter_id: str,
     req: NoteCreateRequest,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
+    matter = repo.get_matter(matter_id)
+    if not matter:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found.")
     note = MatterNote(
-        firm_id=firm_id,
+        firm_id=current_user.firm_id,
         matter_id=matter_id,
-        author_name=req.author_name or "Advocate",
+        author_id=current_user.id,
+        author_name=req.author_name or current_user.email,
         content=req.content,
     )
     return repo.add_matter_note(note)
@@ -243,7 +252,7 @@ def api_add_matter_note(
 # ─── Calendar & Deadline Endpoints ───────────────────────────────────────────
 
 @router.get("/deadlines/rules")
-def api_list_rules():
+def api_list_rules(current_user: User = Depends(get_current_user)):
     """Returns catalog of declarative deadline rules."""
     return list_deadline_rules()
 
@@ -251,11 +260,11 @@ def api_list_rules():
 @router.post("/deadlines/compute", response_model=ProposedDeadline)
 def api_compute_deadline(
     req: DeadlineComputeRequest,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Computes statutory deadline deterministically from anchor date with explanation."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     matter_title = None
     if req.matter_id:
         m = repo.get_matter(req.matter_id)
@@ -279,11 +288,11 @@ def api_list_events(
     to_date: Optional[str] = Query(None),
     matter_id: Optional[str] = Query(None),
     event_type: Optional[str] = Query(None),
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Range query for calendar events with optional type/matter filtering."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     try:
         from_dt = datetime.fromisoformat(from_date) if from_date else None
     except Exception:
@@ -298,12 +307,12 @@ def api_list_events(
 @router.post("/events", status_code=status.HTTP_201_CREATED, response_model=CalendarEvent)
 def api_create_event(
     req: EventCreateRequest,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     ev = CalendarEvent(
-        firm_id=firm_id,
+        firm_id=current_user.firm_id,
         matter_id=req.matter_id,
         event_title=req.event_title,
         event_type=req.event_type,
@@ -315,7 +324,8 @@ def api_create_event(
         notes=req.notes,
         rule_id=req.rule_id,
         rule_version=req.rule_version,
-        computation_explanation=req.computation_explanation
+        computation_explanation=req.computation_explanation,
+        created_by=current_user.id,
     )
     return repo.create_event(ev)
 
@@ -323,11 +333,11 @@ def api_create_event(
 @router.post("/events/{event_id}/confirm")
 def api_confirm_event(
     event_id: str,
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Confirms a proposed statutory deadline into an active calendar event."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     ev = repo.confirm_event(event_id)
     if not ev:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found.")
@@ -338,11 +348,11 @@ def api_confirm_event(
 
 @router.get("/dashboard/summary")
 def api_dashboard_summary(
-    firm_id: str = "firm_default",
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
     """Aggregates widget data: Today's agenda, Upcoming 7-day hearings, Overdue deadlines, Forum breakdowns, Drafts."""
-    repo = TenantRepository(session, firm_id=firm_id)
+    repo = TenantRepository(session, firm_id=current_user.firm_id)
     now = datetime.now(timezone.utc)
     today_start = datetime(now.year, now.month, now.day, 0, 0, 0, tzinfo=timezone.utc)
     today_end = today_start + timedelta(days=1)
@@ -396,13 +406,26 @@ def api_dashboard_summary(
 @router.get("/calendar.ics")
 def api_calendar_ics(
     token: Optional[str] = Query(None),
-    firm_id: str = "firm_default",
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
     session: Session = Depends(get_session)
 ):
-    """Exports calendar events in iCalendar (.ics) format."""
+    """Exports calendar events in iCalendar (.ics) format using Bearer or signed query JWT."""
     from icalendar import Calendar, Event as ICalEvent
 
-    repo = TenantRepository(session, firm_id=firm_id)
+    raw_token = credentials.credentials if credentials else token
+    if not raw_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required for calendar feed.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    payload = decode_access_token(raw_token)
+    email = payload.get("sub")
+    user = get_user_by_email(session, email) if email else None
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid user token.")
+
+    repo = TenantRepository(session, firm_id=user.firm_id)
     events = repo.list_events()
 
     cal = Calendar()

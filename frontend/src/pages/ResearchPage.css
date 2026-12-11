@@ -33,6 +33,46 @@
   margin: 0;
 }
 
+/* ── Workstation Mode Toggle Tabs ────────────────────────────────────────── */
+
+.research-mode-tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+  background: rgba(15, 23, 42, 0.4);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--halo-border, #1e293b);
+  width: fit-content;
+}
+
+.research-mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  color: var(--halo-ink-muted, #94a3b8);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.research-mode-btn:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.research-mode-btn.active {
+  background: #1e3a8a;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
 /* ── Query Input Card ────────────────────────────────────────────────────── */
 
 .search-section {

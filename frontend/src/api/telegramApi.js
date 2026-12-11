@@ -28,24 +28,18 @@ api.interceptors.response.use(
   }
 );
 
-export async function generatePairingCode(userId = 1) {
-  const { data } = await api.post("/telegram/pairing-codes", null, {
-    params: { user_id: userId },
-  });
+export async function generatePairingCode() {
+  const { data } = await api.post("/telegram/pairing-codes");
   return data;
 }
 
-export async function getPairingStatus(userId = 1) {
-  const { data } = await api.get("/telegram/status", {
-    params: { user_id: userId },
-  });
+export async function getPairingStatus() {
+  const { data } = await api.get("/telegram/status");
   return data;
 }
 
-export async function unpairTelegram(userId = 1) {
-  const { data } = await api.delete("/telegram/link", {
-    params: { user_id: userId },
-  });
+export async function unpairTelegram() {
+  const { data } = await api.delete("/telegram/link");
   return data;
 }
 

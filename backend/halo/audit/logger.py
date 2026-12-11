@@ -25,13 +25,14 @@ class AuditRecord:
     confidence: Dict[str, Any]
     verdict: Dict[str, Any]
     content_hash: str
+    prev_hash: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
 
 class AuditLogger:
-    """Logs and indexes all verification decisions with SHA-256 cryptographic integrity."""
+    """Logs and indexes all verification decisions with SHA-256 hash-chained integrity."""
 
     def __init__(self, log_path: str = "audit_store.jsonl"):
         self.log_path = log_path
@@ -39,6 +40,7 @@ class AuditLogger:
         if dirname:
             os.makedirs(dirname, exist_ok=True)
         self._cache: Dict[str, AuditRecord] = {}
+        self._last_hash: Optional[str] = None
         self._load_cache()
 
     def _load_cache(self):
@@ -51,6 +53,8 @@ class AuditLogger:
                             aid = data.get("audit_id")
                             if aid:
                                 self._cache[aid] = AuditRecord(**data)
+                            if data.get("content_hash"):
+                                self._last_hash = data.get("content_hash")
                         except Exception:
                             continue
 
@@ -77,6 +81,7 @@ class AuditLogger:
         conf_dict = confidence.to_dict() if hasattr(confidence, "to_dict") else (confidence or {})
         verdict_dict = verdict.to_dict() if hasattr(verdict, "to_dict") else (verdict or {})
 
+        prev_hash = self._last_hash or "GENESIS"
         payload = {
             "audit_id": audit_id,
             "timestamp": ts,
@@ -86,12 +91,14 @@ class AuditLogger:
             "verifications": verif_dict,
             "confidence": conf_dict,
             "verdict": verdict_dict,
+            "prev_hash": prev_hash,
         }
         content_hash = self._compute_hash(payload)
         payload["content_hash"] = content_hash
 
         record = AuditRecord(**payload)
         self._cache[audit_id] = record
+        self._last_hash = content_hash
 
         # Append to audit store
         with open(self.log_path, "a", encoding="utf-8") as f:

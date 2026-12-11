@@ -50,8 +50,8 @@ import {
   createEvent,
   addMatterNote,
   computeDeadline,
+  sendCopilotMessage,
 } from "../api/workspaceApi";
-import { submitQuery } from "../api/researchApi";
 import "./CaseWorkspacePage.css";
 
 // ── Default Litigation Stages for Indian Courts ──────────────────────────────
@@ -392,7 +392,7 @@ export default function CaseWorkspacePage() {
     chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, activeSessionId]);
 
-  // ─── AI Copilot Router (Unified Engine) ────────────────────────────────────
+  // ─── AI Copilot Router (Unified Backend Engine) ─────────────────────────────
   async function handleSendMessage(e) {
     e?.preventDefault();
     const prompt = inputPrompt.trim();
@@ -414,114 +414,41 @@ export default function CaseWorkspacePage() {
     setIsProcessing(true);
 
     try {
-      const lower = prompt.toLowerCase();
+      const res = await sendCopilotMessage({
+        message: prompt,
+        matterId: matter?.id || caseId,
+        sessionId: currSession,
+      });
 
-      // ── ROUTE 1: ACTION INTENT (Workspace / Notes / Deadlines) ─────────────
-      if (lower.startsWith("add note:") || lower.startsWith("/note") || lower.includes("note that") || lower.includes("record note")) {
-        const noteContent = prompt.replace(/^(add note:|record note:|\/note)/i, "").trim();
-        const noteItem = {
-          id: `note_${Date.now()}`,
-          content: noteContent || prompt,
-          author_name: user?.email ? user.email.split("@")[0] : "Advocate",
-          created_at: new Date().toISOString(),
-        };
-
-        setNotes((prev) => [noteItem, ...prev]);
-        try {
-          if (matter?.id) await addMatterNote(matter.id, noteContent || prompt);
-        } catch {
-          // Fallback handled locally
-        }
-
-        const reply = {
-          id: `a_${Date.now()}`,
-          role: "assistant",
-          content: `✅ **Note Recorded in Case Dossier:**\n\n> *"${noteContent || prompt}"*\n\nSaved to official matter record and synchronized with your dashboard and Telegram mobile gateway.`,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          badge: "Action: Note Saved",
-        };
-
-        setMessages((prev) => ({
-          ...prev,
-          [currSession]: [...(prev[currSession] || []), reply],
-        }));
+      if (res.saved_note) {
+        setNotes((prev) => [res.saved_note, ...prev]);
       }
-      else if (lower.includes("deadline") || lower.includes("limitation") || lower.includes("due date")) {
-        // Run statutory deadline computation
-        const isNI = (matter?.statutory_act || "").includes("138") || (matter?.statutory_act || "").includes("Negotiable");
-        const reply = {
-          id: `a_${Date.now()}`,
-          role: "assistant",
-          content: isNI
-            ? `📅 **Statutory Limitation Status for ${matter?.matter_name}:**\n\n• **Governing Provision:** Section 138 proviso (c) read with Section 142(1)(b) of the Negotiable Instruments Act, 1881.\n• **15-Day Demand Notice Expiry:** 11-Nov-2026 (15 days from service of statutory notice).\n• **Hard Complaint Limitation:** **11-Dec-2026** (Mandatory 30-day window from cause of action before MM Court).\n• **Next Stage:** Pre-Summoning Verification under Section 145 NI Act.\n\n💡 *Action Available: Click on the 'Case Docket' tab to view statutory timeline countdown or add court hearing events.*`
-            : `📅 **Statutory Limitation Status for ${matter?.matter_name}:**\n\n• **Governing Provision:** Order VIII Rule 1 CPC / Commercial Courts Act, 2015\n• **Statutory Window:** 30 days default, extendable up to hard non-condonable ceiling of **120 days**.\n• **Current Status:** In Progress (Filing due on **18 Nov 2026**).\n\n💡 *Action Available: Click on the 'Case Docket' tab to view procedural progression or add custom court notices.*`,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          badge: "Statutory Computation",
-        };
 
-        setMessages((prev) => ({
-          ...prev,
-          [currSession]: [...(prev[currSession] || []), reply],
-        }));
-      }
-      else if (lower.includes("draft") || lower.includes("prepare application") || lower.includes("written statement") || lower.includes("complaint")) {
-        const isNI = (matter?.statutory_act || "").includes("138") || (matter?.statutory_act || "").includes("Negotiable");
-        const reply = {
-          id: `a_${Date.now()}`,
-          role: "assistant",
-          content: isNI
-            ? `📄 **Ready to launch Legal Drafting Studio for Cheque Dishonour:**\n\nI have pre-populated:\n• **Complainant:** Apex Supplies LLP (represented by Designated Partner)\n• **Accused:** Shanti Logistics Pvt. Ltd. & Sunil V. Mehta (Director u/s 141)\n• **Court:** ${matter?.forum_detail || "Metropolitan Magistrate Court, Saket"}\n• **Case Number:** ${matter?.case_number || "CC No. 891/2024"}\n• **Instrument:** Cheque No. 448912 for ₹42,50,000/- (Returned for Funds Insufficient)\n\n[Click here to open Drafting Studio](/drafts) with these case details auto-filled.`
-            : `📄 **Ready to launch Legal Drafting Studio for this matter:**\n\nI have pre-populated:\n• **Plaintiff / Petitioner:** Nominee Directors Consortium\n• **Defendant / Respondent:** Income Tax Department & Ors.\n• **Court:** ${matter?.forum_detail || "High Court of Delhi"}\n• **Case Number:** ${matter?.case_number || "CS (COMM) 412/2026"}\n\n[Click here to open Drafting Studio](/drafts) with these case details auto-filled.`,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          badge: "Drafting Studio Integration",
-        };
+      const reply = {
+        id: `a_${Date.now()}`,
+        role: "assistant",
+        kind: res.kind || "assistant",
+        content: res.answer,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        badge: res.badge || "HALO Case Copilot",
+        confidence: res.confidence || null,
+        unverifiedExternal: Boolean(res.unverified_external),
+        citations: Array.isArray(res.citations) ? res.citations : [],
+      };
 
-        setMessages((prev) => ({
-          ...prev,
-          [currSession]: [...(prev[currSession] || []), reply],
-        }));
-      }
-      // ── ROUTE 2: STATUTORY RESEARCH / LEGAL INTERPRETATION (HALO RAG) ───────
-      else {
-        // Query HALO Statutory Retrieval API
-        let ragResponse = null;
-        try {
-          ragResponse = await submitQuery(prompt, { jurisdiction: matter?.forum_type });
-        } catch {
-          ragResponse = null;
-        }
-
-        const answerText = ragResponse?.answer || 
-          `Under Indian jurisprudence governing **${matter?.statutory_act || "Corporate Law"}**, liability cannot be fastened strictly without establishing personal culpability and gross negligence.\n\n` +
-          `**Key Precedential Anchors:**\n` +
-          `1. **Pr. CIT v. Siemens Ltd. (2017) 394 ITR 1 (SC)**: The Apex Court held that nominee directors cannot be treated on par with whole-time managing directors unless evidence reveals active involvement in tax default.\n` +
-          `2. **Section 179(1) Proviso**: Rebuttable presumption permits the director to prove that non-recovery cannot be attributed to any gross neglect, misfeasance, or breach of duty on their part.`;
-
-        const reply = {
-          id: `a_${Date.now()}`,
-          role: "assistant",
-          content: answerText,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          badge: "HALO Statutory RAG Engine",
-          confidence: "94% Verified",
-          citations: [
-            "Section 179, Income Tax Act, 1961",
-            "Pr. CIT v. Siemens Ltd., (2017) 394 ITR 1 (SC)",
-            "Section 149(12), Companies Act, 2013",
-          ],
-        };
-
-        setMessages((prev) => ({
-          ...prev,
-          [currSession]: [...(prev[currSession] || []), reply],
-        }));
-      }
+      setMessages((prev) => ({
+        ...prev,
+        [currSession]: [...(prev[currSession] || []), reply],
+      }));
     } catch (err) {
       const errorMsg = {
         id: `err_${Date.now()}`,
         role: "assistant",
-        content: `⚠️ Failed to process query: ${err.message}`,
+        kind: "rejected",
+        badge: "Request Error",
+        content: `⚠️ Unable to reach HALO Case Copilot service (${err.message}). In accordance with HALO's fail-closed policy, no unverified answer was generated.`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        citations: [],
       };
       setMessages((prev) => ({
         ...prev,
@@ -760,17 +687,25 @@ export default function CaseWorkspacePage() {
                       {msg.role === "assistant" ? <Bot size={18} /> : <UserIcon size={18} />}
                     </div>
 
-                    <div className="chat-bubble-content">
+                    <div className={`chat-bubble-content ${msg.kind ? `kind-${msg.kind}` : ""}`}>
                       <div className="bubble-header">
                         <span className="bubble-author">
                           {msg.role === "assistant" ? "HALO Case Copilot" : "You"}
                         </span>
-                        {msg.badge && <span className="bubble-badge">{msg.badge}</span>}
+                        {msg.badge && <span className={`bubble-badge ${msg.kind ? `badge-${msg.kind}` : ""}`}>{msg.badge}</span>}
                         {msg.confidence && (
-                          <span className="bubble-confidence">{msg.confidence}</span>
+                          <span className={`bubble-confidence ${msg.unverifiedExternal ? "unverified" : ""} ${msg.kind === "fail_closed" ? "fail-closed" : ""}`}>
+                            {msg.confidence}
+                          </span>
                         )}
                         <span className="bubble-time">{msg.timestamp}</span>
                       </div>
+
+                      {msg.unverifiedExternal && (
+                        <div className="bubble-external-warning">
+                          ⚠ Outside Closed Legal Corpus — Synthesized from external web search without NLI/Gazette verification. Verify primary law before relying.
+                        </div>
+                      )}
 
                       <div className="bubble-text markdown-prose">
                         <ReactMarkdown>

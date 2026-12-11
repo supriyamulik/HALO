@@ -38,6 +38,16 @@ def client_fixture():
     SQLModel.metadata.drop_all(test_engine)
 
 
+def auth_headers(client: TestClient) -> dict:
+    client.post("/api/v1/auth/register", json={
+        "email": "draft_adv@example.com",
+        "password": "Password123!",
+        "role": "LAWYER",
+    })
+    res = client.post("/api/v1/auth/login", json={"email": "draft_adv@example.com", "password": "Password123!"})
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
 # ─── Unit Tests: Indian Legal Validators ──────────────────────────────────────
 
 def test_indian_legal_validators():
@@ -82,14 +92,15 @@ def test_indian_legal_validators():
 # ─── API Tests: Template Registry & Generation ───────────────────────────────
 
 def test_template_registry_endpoints(client: TestClient):
+    headers = auth_headers(client)
     # List templates
-    res = client.get("/api/v1/templates")
+    res = client.get("/api/v1/templates", headers=headers)
     assert res.status_code == 200
     templates = res.json()
     assert len(templates) >= 5
 
     # Check specific template manifest
-    res2 = client.get("/api/v1/templates/BOARD_RES_DIR_APPT_V1")
+    res2 = client.get("/api/v1/templates/BOARD_RES_DIR_APPT_V1", headers=headers)
     assert res2.status_code == 200
     data = res2.json()
     assert data["template_id"] == "BOARD_RES_DIR_APPT_V1"
@@ -127,12 +138,13 @@ def test_board_resolution_assembly_and_export(client: TestClient):
 
 
 def test_draft_lifecycle_endpoints(client: TestClient):
+    headers = auth_headers(client)
     # 1. Create draft
     create_res = client.post("/api/v1/drafts", json={
         "template_id": "BOARD_RES_DIR_APPT_V1",
         "title": "Board Resolution - Ananya Sen Appointment",
         "inputs": {"company_name": "Apex Innovations"}
-    })
+    }, headers=headers)
     assert create_res.status_code == 201
     draft_id = create_res.json()["draft"]["id"]
 
@@ -150,30 +162,42 @@ def test_draft_lifecycle_endpoints(client: TestClient):
             "articles_authorise": True,
             "co_signatory": "Rajesh Malhotra (MD)"
         }
-    })
+    }, headers=headers)
     assert save_res.status_code == 200
 
     # 3. Generate draft
-    gen_res = client.post(f"/api/v1/drafts/{draft_id}/generate")
+    gen_res = client.post(f"/api/v1/drafts/{draft_id}/generate", headers=headers)
     assert gen_res.status_code == 200
     data = gen_res.json()
     assert data["status"] == "READY"
     assert "content_sha256" in data
 
     # 4. Preview HTML
-    prev_res = client.get(f"/api/v1/drafts/{draft_id}/preview")
+    prev_res = client.get(f"/api/v1/drafts/{draft_id}/preview", headers=headers)
     assert prev_res.status_code == 200
     assert "text/html" in prev_res.headers["content-type"]
     assert "APEX INNOVATIONS PRIVATE LIMITED" in prev_res.text
 
     # 5. Export PDF
-    exp_res = client.post(f"/api/v1/drafts/{draft_id}/exports", json={"format": "pdf"})
+    exp_res = client.post(f"/api/v1/drafts/{draft_id}/exports", json={"format": "pdf"}, headers=headers)
     assert exp_res.status_code == 200
     exp_data = exp_res.json()
     assert exp_data["format"] == "pdf"
     assert "download_url" in exp_data
 
     # 6. Download file
-    dl_res = client.get(exp_data["download_url"])
+    dl_res = client.get(exp_data["download_url"], headers=headers)
     assert dl_res.status_code == 200
     assert dl_res.headers["content-type"] == "application/pdf"
+
+    # 7. Multilingual Hindi Preview check
+    prev_hi_res = client.get(f"/api/v1/drafts/{draft_id}/preview?target_language=hi", headers=headers)
+    assert prev_hi_res.status_code == 200
+    # Must contain Hindi text for director appointment resolution
+    assert "निदेशक मंडल" in prev_hi_res.text or "अतिरिक्त निदेशक" in prev_hi_res.text
+
+    # 8. Multilingual Bilingual Preview check
+    prev_bi_res = client.get(f"/api/v1/drafts/{draft_id}/preview?target_language=bilingual", headers=headers)
+    assert prev_bi_res.status_code == 200
+    assert "CERTIFIED TRUE COPY" in prev_bi_res.text
+    assert "प्रमाणित प्रतिलिपि" in prev_bi_res.text

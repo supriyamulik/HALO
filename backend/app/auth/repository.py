@@ -1,4 +1,5 @@
 from typing import Generator, Optional
+from sqlalchemy import text
 from sqlmodel import Session, SQLModel, create_engine, select
 from app.core.config import settings
 from app.auth.model import User
@@ -9,6 +10,11 @@ engine = create_engine(settings.DATABASE_URL, echo=False, connect_args=connect_a
 
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
+    if settings.DATABASE_URL.startswith("sqlite"):
+        with engine.begin() as conn:
+            cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()]
+            if cols and "firm_id" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN firm_id VARCHAR NOT NULL DEFAULT 'firm_default'"))
 
 
 def get_session() -> Generator[Session, None, None]:

@@ -26,11 +26,13 @@ import {
   ArrowRight,
   ExternalLink,
   Bookmark,
+  Sparkles,
 } from "lucide-react";
 import { submitQuery, getResearchResult } from "../api/researchApi";
 import AppShell from "../components/AppShell";
 import PageHeader from "../components/PageHeader";
 import StatusBadge from "../components/StatusBadge";
+import HaloRagWorkstation from "../halo_rag/components/layout/Layout";
 import "./ResearchPage.css";
 
 // ─── Constants & Pre-curated Scenarios ────────────────────────────────────────
@@ -283,6 +285,7 @@ export default function ResearchPage() {
   const navigate = useNavigate();
 
   // Search state
+  const [researchMode, setResearchMode] = useState("chatbot"); // 'chatbot' | 'classic'
   const [queryText, setQueryText] = useState("");
   const [aiSynthesis, setAiSynthesis] = useState(true);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -353,11 +356,28 @@ export default function ResearchPage() {
     page * CARDS_PER_PAGE
   );
 
+  if (researchMode === "chatbot") {
+    return (
+      <HaloRagWorkstation onToggleClassicSearch={() => setResearchMode("classic")} />
+    );
+  }
+
   return (
     <AppShell user={null}>
       <div className="research-page">
-        {/* ── Page Header ── */}
-        <PageHeader title="Legal Research Workstation" />
+        {/* ── Page Header & Workstation Switcher ── */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+          <PageHeader title="Legal Research Workstation" />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setResearchMode("chatbot")}
+            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', fontWeight: '600' }}
+          >
+            <Sparkles size={16} />
+            <span>Launch HALO AI Research Workstation</span>
+          </button>
+        </div>
 
         {/* ── Query Input Card ── */}
         <section className="search-section" aria-label="Legal Inquiry Form">

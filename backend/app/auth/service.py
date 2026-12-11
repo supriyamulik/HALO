@@ -55,6 +55,7 @@ def register_user(session: Session, req: RegisterRequest) -> User:
         email=req.email,
         password_hash=get_password_hash(req.password),
         role=req.role,
+        firm_id=req.firm_id or "firm_default",
     )
     return create_user(session, user)
 

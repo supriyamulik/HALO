@@ -12,8 +12,11 @@ import hashlib
 from typing import Dict, List, Any, Optional
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+
+from app.auth.model import User
+from app.core.security import get_current_user
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 
@@ -81,7 +84,9 @@ class AuditItemSummary(BaseModel):
     fail_closed: bool
     overall_confidence: float
     content_hash: str
+    prev_hash: Optional[str] = None
     hash_valid: bool
+    chain_valid: bool = True
     verdict_accepted: bool
 
 
@@ -91,8 +96,33 @@ class AuditMetrics(BaseModel):
     average_confidence: float
     fail_closed_rate: float
     integrity_verified_count: int
+    chain_integrity_verified: bool = True
     log_file_path: str
     log_file_size_bytes: int
+
+
+def _annotate_chain_validity(records_newest_first: List[Dict[str, Any]]) -> bool:
+    """Verifies chronological prev_hash links across hash-chained audit records."""
+    chronological = list(reversed(records_newest_first))
+    all_chain_valid = True
+    prev_content_hash: Optional[str] = None
+
+    for rec in chronological:
+        hash_ok = _verify_content_hash(rec)
+        rec_prev = rec.get("prev_hash")
+        if rec_prev is None:
+            # Legacy pre-chain record: validate self-hash only
+            chain_ok = hash_ok
+        else:
+            expected_prev = prev_content_hash or "GENESIS"
+            chain_ok = hash_ok and (rec_prev == expected_prev)
+        rec["_hash_valid"] = hash_ok
+        rec["_chain_valid"] = chain_ok
+        if not chain_ok:
+            all_chain_valid = False
+        prev_content_hash = rec.get("content_hash")
+
+    return all_chain_valid
 
 
 class AuditListResponse(BaseModel):
@@ -109,12 +139,14 @@ def list_audit_logs(
     fail_closed_only: Optional[bool] = None,
     limit: int = 50,
     offset: int = 0,
+    current_user: User = Depends(get_current_user),
 ):
     """
     Returns live cryptographic audit events directly from audit_store.jsonl.
-    Zero mock data — 100% immutable pipeline records.
+    Verifies both per-record SHA-256 hashes and chronological hash-chain links.
     """
     all_records = _read_all_records()
+    chain_integrity_verified = _annotate_chain_validity(all_records)
     filtered = []
 
     # Clean up FastAPI Query objects if invoked directly
@@ -148,7 +180,7 @@ def list_audit_logs(
     fc_count = sum(1 for r in all_records if (r.get("verdict") or {}).get("fail_closed", False))
     fc_rate = (fc_count / tot * 100.0) if tot > 0 else 0.0
 
-    valid_hashes = sum(1 for r in all_records if _verify_content_hash(r))
+    valid_hashes = sum(1 for r in all_records if r.get("_hash_valid", _verify_content_hash(r)))
 
     log_path = _find_audit_log_path()
     file_size = os.path.getsize(log_path) if os.path.exists(log_path) else 0
@@ -159,6 +191,7 @@ def list_audit_logs(
         average_confidence=round(avg_conf, 3),
         fail_closed_rate=round(fc_rate, 1),
         integrity_verified_count=valid_hashes,
+        chain_integrity_verified=chain_integrity_verified,
         log_file_path=os.path.basename(log_path),
         log_file_size_bytes=file_size,
     )
@@ -184,7 +217,9 @@ def list_audit_logs(
                 fail_closed=bool(verdict.get("fail_closed", False)),
                 overall_confidence=round(float(conf.get("overall_confidence", 0.0)), 2),
                 content_hash=r.get("content_hash", ""),
-                hash_valid=_verify_content_hash(r),
+                prev_hash=r.get("prev_hash"),
+                hash_valid=bool(r.get("_hash_valid", _verify_content_hash(r))),
+                chain_valid=bool(r.get("_chain_valid", True)),
                 verdict_accepted=bool(verdict.get("is_accepted", True)),
             )
         )
@@ -197,16 +232,18 @@ def list_audit_logs(
 
 
 @router.get("/logs/{audit_id}")
-def get_audit_record_detail(audit_id: str):
+def get_audit_record_detail(audit_id: str, current_user: User = Depends(get_current_user)):
     """
     Returns full raw audit record including neural-symbolic check results,
-    exact citation matches, per-claim confidence scores, and SHA-256 integrity seal.
+    exact citation matches, per-claim confidence scores, and SHA-256 hash-chain status.
     """
     all_records = _read_all_records()
+    _annotate_chain_validity(all_records)
     for r in all_records:
         if r.get("audit_id") == audit_id:
-            record_copy = dict(r)
-            record_copy["hash_valid"] = _verify_content_hash(r)
+            record_copy = {k: v for k, v in r.items() if not k.startswith("_")}
+            record_copy["hash_valid"] = bool(r.get("_hash_valid", _verify_content_hash(r)))
+            record_copy["chain_valid"] = bool(r.get("_chain_valid", True))
             return record_copy
 
     raise HTTPException(

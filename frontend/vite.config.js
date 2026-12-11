@@ -27,6 +27,15 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/pipeline-api/, "/api/v1"),
       },
+
+      // ── HALO Research RAG & Neuro-Symbolic Verification Engine ───────────
+      // Matches /rag-api/* → http://localhost:8005/api/*
+      // Handles: POST /rag-api/query, GET /rag-api/history, GET /rag-api/pdf/view
+      "/rag-api": {
+        target: "http://localhost:8005",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/rag-api/, "/api"),
+      },
     },
   },
 });

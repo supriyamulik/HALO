@@ -10,8 +10,10 @@ from typing import Dict, List, Any, Optional
 from datetime import datetime, timezone
 import uuid
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from app.auth.model import User
+from app.core.security import get_current_user
 
 router = APIRouter(prefix="/drafts", tags=["drafting"])
 
@@ -196,13 +198,13 @@ Advocate
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
 @router.get("/templates", response_model=List[TemplateResponse])
-def get_templates():
+def get_templates(current_user: User = Depends(get_current_user)):
     """Returns canonical verified Indian legal drafting templates."""
     return CANONICAL_TEMPLATES
 
 
 @router.post("/generate", response_model=DraftRecord)
-def generate_draft(req: DraftGenerateRequest):
+def generate_draft(req: DraftGenerateRequest, current_user: User = Depends(get_current_user)):
     """
     Auto-drafts a formal, court-admissible legal pleading grounded in verified
     statutory provisions and Supreme Court ratios.
@@ -250,7 +252,7 @@ def generate_draft(req: DraftGenerateRequest):
 
 
 @router.get("", response_model=List[DraftRecord])
-def list_drafts(category: Optional[str] = None):
+def list_drafts(category: Optional[str] = None, current_user: User = Depends(get_current_user)):
     """Lists saved drafts from the drafting store."""
     if category and category != "ALL":
         return [d for d in _SAVED_DRAFTS_STORE if d.category == category]

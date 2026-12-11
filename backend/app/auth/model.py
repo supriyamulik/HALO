@@ -18,4 +18,5 @@ class User(SQLModel, table=True):
     email: str = Field(unique=True, index=True, nullable=False)
     password_hash: str = Field(nullable=False)
     role: Role = Field(default=Role.RESEARCHER, nullable=False)
+    firm_id: str = Field(default="firm_default", index=True, nullable=False)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), nullable=False)

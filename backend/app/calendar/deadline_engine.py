@@ -6,7 +6,7 @@ under the Companies Act 2013, NCLAT Rules, and Negotiable Instruments Act.
 """
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple
 from pydantic import BaseModel, Field
 
 from app.drafting.validators import format_legal_date
@@ -40,12 +40,56 @@ class ProposedDeadline(BaseModel):
     rule_version: str
     title: str
     anchor_date: str
+    raw_due_date: str
     due_date: str
+    holiday_adjusted: bool = False
+    adjustment_reason: Optional[str] = None
     statutory_basis: str
     explanation: str
     extension_info: Optional[str] = None
+    requires_advocate_verification: bool = True
+    disclaimer: str = "Computed dates are statutory aids; confirm local court/ROC holidays and limitation exclusions with an advocate."
     event_type: str = "FILING_DEADLINE"
     priority: int = 2  # 1=Supreme Court, 2=High Court/NCLAT, 3=NCLT
+
+
+# Fixed Central Gazetted National Holidays across India (MM-DD -> Name)
+FIXED_INDIAN_NATIONAL_HOLIDAYS: Dict[Tuple[int, int], str] = {
+    (1, 26): "Republic Day",
+    (5, 1): "Maharashtra / Labour Day (State Registry Closure)",
+    (8, 15): "Independence Day",
+    (10, 2): "Gandhi Jayanti",
+    (12, 25): "Christmas Day",
+}
+
+
+def apply_working_day_rollover(raw_due: date) -> Tuple[date, Optional[str]]:
+    """
+    Applies Section 10 of the General Clauses Act, 1897 / Section 4 of the Limitation Act, 1963:
+    if a statutory due date falls on a Sunday or a declared National Gazetted holiday,
+    the filing deadline rolls forward to the next open working day.
+    """
+    adjusted = raw_due
+    reasons: List[str] = []
+
+    while True:
+        holiday_name = FIXED_INDIAN_NATIONAL_HOLIDAYS.get((adjusted.month, adjusted.day))
+        if holiday_name:
+            reasons.append(f"{adjusted.isoformat()} ({holiday_name})")
+            adjusted += timedelta(days=1)
+            continue
+        if adjusted.weekday() == 6:  # Sunday
+            reasons.append(f"{adjusted.isoformat()} (Sunday)")
+            adjusted += timedelta(days=1)
+            continue
+        break
+
+    if reasons:
+        return adjusted, (
+            f"Rolled forward from {format_legal_date(raw_due)} to next working day under "
+            f"Section 10 General Clauses Act / Section 4 Limitation Act (skipped: {', '.join(reasons)})."
+        )
+    return raw_due, None
 
 
 # ─── Seed Rules (P0) ──────────────────────────────────────────────────────────
@@ -149,15 +193,18 @@ def compute_statutory_deadline(
     except Exception:
         raise ValueError(f"Invalid anchor date format: {anchor_date_str}")
 
-    due = a_date + timedelta(days=rule.offset.days)
+    raw_due = a_date + timedelta(days=rule.offset.days)
+    due, adj_reason = apply_working_day_rollover(raw_due)
 
     anchor_formatted = format_legal_date(a_date)
     due_formatted = format_legal_date(due)
 
     explanation = (
         f"Anchor date on {anchor_formatted} + {rule.offset.days} calendar days = "
-        f"{due_formatted}, strictly pursuant to {rule.statutory_basis}."
+        f"{format_legal_date(raw_due)}, strictly pursuant to {rule.statutory_basis}."
     )
+    if adj_reason:
+        explanation += f" Adjusted to {due_formatted}: {adj_reason}"
 
     ext_note = None
     if rule.extension:
@@ -175,10 +222,15 @@ def compute_statutory_deadline(
         rule_version=rule.rule_version,
         title=rule.title,
         anchor_date=a_date.isoformat(),
+        raw_due_date=raw_due.isoformat(),
         due_date=due.isoformat(),
+        holiday_adjusted=adj_reason is not None,
+        adjustment_reason=adj_reason,
         statutory_basis=rule.statutory_basis,
         explanation=explanation,
         extension_info=ext_note,
+        requires_advocate_verification=True,
+        disclaimer=rule.disclaimer,
         event_type="FILING_DEADLINE",
         priority=2 if "NCLAT" in rule_id else 3
     )

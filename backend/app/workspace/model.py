@@ -179,3 +179,17 @@ class TelegramPairingCode(SQLModel, table=True):
     expires_at: datetime = Field(nullable=False)
     used_at: Optional[datetime] = Field(default=None)
 
+
+class ResearchRecord(SQLModel, table=True):
+    __tablename__ = "research_records"
+
+    query_id: str = Field(primary_key=True)
+    firm_id: str = Field(default="firm_default", index=True, nullable=False)
+    user_id: Optional[int] = Field(default=None, index=True)
+    query_text: str = Field(nullable=False)
+    confidence_score: float = Field(default=0.0, nullable=False)
+    conflicts_detected: bool = Field(default=False, nullable=False)
+    verification_summary_json: str = Field(default="{}", nullable=False)
+    result_json: str = Field(default="{}", nullable=False)
+    created_at: datetime = Field(default_factory=now_utc, nullable=False)
+

@@ -70,12 +70,41 @@ export async function generateDraft(draftId) {
   return data;
 }
 
-export async function getDraftPreview(draftId) {
-  const { data } = await api.get(`/drafts/${draftId}/preview`);
+export async function getDraftPreview(draftId, targetLanguage) {
+  const params = targetLanguage ? { target_language: targetLanguage } : {};
+  const { data } = await api.get(`/drafts/${draftId}/preview`, { params });
   return data;
 }
 
-export async function exportDraft(draftId, format = "pdf") {
-  const { data } = await api.post(`/drafts/${draftId}/exports`, { format });
+export async function exportDraft(draftId, format = "pdf", allowPartial = true, targetLanguage) {
+  const payload = { format, allow_partial: allowPartial };
+  if (targetLanguage) payload.target_language = targetLanguage;
+  const { data } = await api.post(`/drafts/${draftId}/exports`, payload);
   return data;
+}
+
+export async function smartIntake(templateId, message, fileContent, fileName, currentInputs, targetLanguage) {
+  const { data } = await api.post("/drafts/smart-intake", {
+    template_id: templateId,
+    message,
+    file_content: fileContent,
+    file_name: fileName,
+    current_inputs: currentInputs,
+    target_language: targetLanguage,
+  });
+  return data;
+}
+
+export async function downloadExportFile(downloadUrl, fallbackFilename = "legal_export.pdf") {
+  // downloadUrl comes back as e.g. /api/v1/exports/download/<filename>
+  const relativePath = downloadUrl.replace(/^\/api\/v1/, "");
+  const response = await api.get(relativePath, { responseType: "blob" });
+  const blobUrl = URL.createObjectURL(response.data);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = fallbackFilename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
 }
